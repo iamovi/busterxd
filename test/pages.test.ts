@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { deploySite } from "../src/deploy.js";
+import { collectFiles, createIgnore } from "../src/files.js";
+import { PagesApiError, PagesClient } from "../src/pages.js";
+
+interface Call {
+  url: string;
+  method: string;
+  init: RequestInit;
+}
+
+function json(result: unknown, status = 200): Response {
+  const body = { success: status < 400, result, errors: status < 400 ? [] : [{ code: 9999, message: "denied" }] };
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function installFetch(t: test.TestContext, handler: (call: Call) => Response | undefined): Call[] {
+  const calls: Call[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+    const call = { url: String(input), method: init.method ?? "GET", init };
+    calls.push(call);
+    const response = handler(call);
+    if (!response) throw new Error(`unexpected request: ${call.method} ${call.url}`);
+    return response;
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  return calls;
+}
+
+async function site(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "busterxd-site-"));
+  await writeFile(join(root, "index.html"), "<h1>hi</h1>");
+  await writeFile(join(root, "style.css"), "body{}");
+  return root;
+}
+
+test("deploySite uploads only missing assets, then publishes a manifest", async (t) => {
+  const root = await site();
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const files = await collectFiles(root, createIgnore([]));
+  const index = files.find((file) => file.path === "index.html");
+  const style = files.find((file) => file.path === "style.css");
+  assert.ok(index);
+  assert.ok(style);
+
+  let uploaded: unknown;
+  let manifest: Record<string, string> | undefined;
+
+  const calls = installFetch(t, (call) => {
+    if (call.method === "GET" && call.url.endsWith("/pages/projects/my-site")) return json({}, 404);
+    if (call.method === "POST" && call.url.endsWith("/pages/projects")) return json({ name: "my-site", subdomain: "my-site.pages.dev" });
+    if (call.url.endsWith("/upload-token")) return json({ jwt: "jwt-1" });
+    if (call.url.endsWith("/pages/assets/check-missing")) return json([index.hash]);
+    if (call.url.endsWith("/pages/assets/upload")) {
+      uploaded = JSON.parse(String(call.init.body));
+      return json({});
+    }
+    if (call.url.endsWith("/pages/assets/upsert-hashes")) return json({});
+    if (call.method === "POST" && call.url.endsWith("/deployments")) {
+      manifest = JSON.parse(String((call.init.body as FormData).get("manifest")));
+      return json({ id: "dep-1", url: "https://my-site.pages.dev", environment: "production" });
+    }
+    return undefined;
+  });
+
+  const result = await deploySite(new PagesClient("api-token", "acc"), { dir: root, project: "my-site", branch: "main" });
+
+  assert.equal(result.url, "https://my-site.pages.dev");
+  assert.equal(result.deploymentId, "dep-1");
+  assert.equal(result.uploaded, 1);
+  assert.equal(result.cached, 1);
+  assert.deepEqual(uploaded, [
+    {
+      key: index.hash,
+      value: Buffer.from("<h1>hi</h1>").toString("base64"),
+      metadata: { contentType: "text/html; charset=utf-8" },
+      base64: true,
+    },
+  ]);
+  assert.deepEqual(manifest, { "/index.html": index.hash, "/style.css": style.hash });
+
+  const auth = (url: string) => {
+    const call = calls.find((item) => item.url.endsWith(url));
+    assert.ok(call, `missing call to ${url}`);
+    return new Headers(call.init.headers).get("Authorization");
+  };
+  assert.equal(auth("/pages/projects"), "Bearer api-token");
+  assert.equal(auth("/pages/assets/check-missing"), "Bearer jwt-1");
+  assert.equal(auth("/pages/assets/upload"), "Bearer jwt-1");
+});
+
+test("deploySite skips the upload call when every asset is already cached", async (t) => {
+  const root = await site();
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let uploads = 0;
+  installFetch(t, (call) => {
+    if (call.method === "GET" && call.url.endsWith("/pages/projects/cached")) return json({ name: "cached" });
+    if (call.url.endsWith("/upload-token")) return json({ jwt: "jwt-1" });
+    if (call.url.endsWith("/pages/assets/check-missing")) return json([]);
+    if (call.url.endsWith("/pages/assets/upload")) {
+      uploads++;
+      return json({});
+    }
+    if (call.url.endsWith("/pages/assets/upsert-hashes")) return json({});
+    if (call.method === "POST" && call.url.endsWith("/deployments")) {
+      return json({ id: "dep-2", url: "https://cached.pages.dev" });
+    }
+    return undefined;
+  });
+
+  const result = await deploySite(new PagesClient("api-token", "acc"), { dir: root, project: "cached", branch: "main" });
+
+  assert.equal(uploads, 0);
+  assert.equal(result.uploaded, 0);
+  assert.equal(result.cached, 2);
+});
+
+test("API failures surface the Cloudflare error message", async (t) => {
+  installFetch(t, (call) => {
+    if (call.method === "GET" && call.url.endsWith("/pages/projects/blocked")) return json({}, 404);
+    if (call.method === "POST" && call.url.endsWith("/pages/projects")) return json({}, 403);
+    return undefined;
+  });
+
+  await assert.rejects(
+    new PagesClient("api-token", "acc").ensureProject("blocked"),
+    (error: unknown) => error instanceof PagesApiError && error.status === 403 && /denied/.test(error.message),
+  );
+});
