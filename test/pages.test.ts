@@ -3,15 +3,16 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { deploySite } from "../src/deploy.js";
 import { collectFiles, createIgnore } from "../src/files.js";
-import { PagesApiError, PagesClient } from "../src/pages.js";
+import { PagesProvider } from "../src/providers/pages.js";
 
 interface Call {
   url: string;
   method: string;
   init: RequestInit;
 }
+
+const API = "https://api.test";
 
 function json(result: unknown, status = 200): Response {
   const body = { success: status < 400, result, errors: status < 400 ? [] : [{ code: 9999, message: "denied" }] };
@@ -41,7 +42,7 @@ async function site(): Promise<string> {
   return root;
 }
 
-test("deploySite uploads only missing assets, then publishes a manifest", async (t) => {
+test("pages: uploads only missing assets, then publishes a manifest", async (t) => {
   const root = await site();
   t.after(() => rm(root, { recursive: true, force: true }));
 
@@ -71,12 +72,18 @@ test("deploySite uploads only missing assets, then publishes a manifest", async 
     return undefined;
   });
 
-  const result = await deploySite(new PagesClient("api-token", "acc"), { dir: root, project: "my-site", branch: "main" });
+  const result = await new PagesProvider("api-token", "acc", API).publish({
+    dir: root,
+    site: "my-site",
+    branch: "main",
+    dryRun: false,
+  });
 
   assert.equal(result.url, "https://my-site.pages.dev");
   assert.equal(result.deploymentId, "dep-1");
   assert.equal(result.uploaded, 1);
   assert.equal(result.cached, 1);
+  assert.equal(result.dryRun, false);
   assert.deepEqual(uploaded, [
     {
       key: index.hash,
@@ -97,7 +104,7 @@ test("deploySite uploads only missing assets, then publishes a manifest", async 
   assert.equal(auth("/pages/assets/upload"), "Bearer jwt-1");
 });
 
-test("deploySite skips the upload call when every asset is already cached", async (t) => {
+test("pages: skips the upload call when every asset is already cached", async (t) => {
   const root = await site();
   t.after(() => rm(root, { recursive: true, force: true }));
 
@@ -111,28 +118,58 @@ test("deploySite skips the upload call when every asset is already cached", asyn
       return json({});
     }
     if (call.url.endsWith("/pages/assets/upsert-hashes")) return json({});
-    if (call.method === "POST" && call.url.endsWith("/deployments")) {
-      return json({ id: "dep-2", url: "https://cached.pages.dev" });
-    }
+    if (call.method === "POST" && call.url.endsWith("/deployments")) return json({ id: "dep-2", url: "https://cached.pages.dev" });
     return undefined;
   });
 
-  const result = await deploySite(new PagesClient("api-token", "acc"), { dir: root, project: "cached", branch: "main" });
+  const result = await new PagesProvider("api-token", "acc", API).publish({
+    dir: root,
+    site: "cached",
+    branch: "main",
+    dryRun: false,
+  });
 
   assert.equal(uploads, 0);
   assert.equal(result.uploaded, 0);
   assert.equal(result.cached, 2);
 });
 
-test("API failures surface the Cloudflare error message", async (t) => {
+test("pages: dry run reports the diff without writing anything", async (t) => {
+  const root = await site();
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const calls = installFetch(t, (call) => {
+    if (call.method === "GET" && call.url.endsWith("/pages/projects/preview")) {
+      return json({ name: "preview", subdomain: "preview.pages.dev" });
+    }
+    if (call.url.endsWith("/upload-token")) return json({ jwt: "jwt-1" });
+    if (call.url.endsWith("/pages/assets/check-missing")) return json(["only-one"]);
+    return undefined;
+  });
+
+  const result = await new PagesProvider("api-token", "acc", API).publish({
+    dir: root,
+    site: "preview",
+    branch: "main",
+    dryRun: true,
+  });
+
+  assert.equal(result.dryRun, true);
+  assert.equal(result.url, "https://preview.pages.dev");
+  assert.equal(result.files, 2);
+  assert.equal(result.uploaded, 1);
+  assert.equal(result.cached, 1);
+  assert.equal(calls.some((call) => call.method !== "GET" && !call.url.endsWith("/check-missing")), false);
+});
+
+test("pages: API failures surface the Cloudflare error message", async (t) => {
   installFetch(t, (call) => {
-    if (call.method === "GET" && call.url.endsWith("/pages/projects/blocked")) return json({}, 404);
-    if (call.method === "POST" && call.url.endsWith("/pages/projects")) return json({}, 403);
+    if (call.url.endsWith("/pages/projects")) return json({}, 403);
     return undefined;
   });
 
   await assert.rejects(
-    new PagesClient("api-token", "acc").ensureProject("blocked"),
-    (error: unknown) => error instanceof PagesApiError && error.status === 403 && /denied/.test(error.message),
+    new PagesProvider("api-token", "acc", API).listSites(),
+    (error: unknown) => error instanceof Error && /denied/.test(error.message),
   );
 });

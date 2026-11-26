@@ -1,69 +1,93 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { clearCredentials, credentialsPath, loadCredentials, saveCredentials } from "../src/config.js";
+import { clearCredentials, credentialsPath, loadCredentials, saveProviderCredentials } from "../src/config.js";
 
-async function withConfigDir(t: test.TestContext): Promise<string> {
+const ENV_KEYS = [
+  "CLOUDFLARE_API_TOKEN",
+  "CLOUDFLARE_ACCOUNT_ID",
+  "GITHUB_TOKEN",
+  "GH_TOKEN",
+  "GITHUB_OWNER",
+  "BUSTERXD_CONFIG_DIR",
+];
+
+async function sandbox(t: test.TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "busterxd-config-"));
-  const previous = process.env.BUSTERXD_CONFIG_DIR;
+  const saved = new Map(ENV_KEYS.map((key) => [key, process.env[key]]));
+  for (const key of ENV_KEYS) delete process.env[key];
   process.env.BUSTERXD_CONFIG_DIR = dir;
   t.after(async () => {
-    if (previous === undefined) delete process.env.BUSTERXD_CONFIG_DIR;
-    else process.env.BUSTERXD_CONFIG_DIR = previous;
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     await rm(dir, { recursive: true, force: true });
   });
   return dir;
 }
 
-function clearEnv(t: test.TestContext): void {
-  const token = process.env.CLOUDFLARE_API_TOKEN;
-  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  delete process.env.CLOUDFLARE_API_TOKEN;
-  delete process.env.CLOUDFLARE_ACCOUNT_ID;
-  t.after(() => {
-    if (token !== undefined) process.env.CLOUDFLARE_API_TOKEN = token;
-    if (account !== undefined) process.env.CLOUDFLARE_ACCOUNT_ID = account;
-  });
-}
+test("saveProviderCredentials writes a private file that loadCredentials reads back", async (t) => {
+  await sandbox(t);
 
-test("saveCredentials writes a private file that loadCredentials reads back", async (t) => {
-  await withConfigDir(t);
-  clearEnv(t);
-
-  const path = await saveCredentials({ token: "tok", accountId: "acc" });
+  const path = await saveProviderCredentials("pages", { token: "tok", accountId: "acc" });
   assert.equal(path, credentialsPath());
+  assert.equal((await stat(path)).mode & 0o777, 0o600);
 
-  const mode = (await stat(path)).mode & 0o777;
-  assert.equal(mode, 0o600);
-  assert.deepEqual(JSON.parse(await readFile(path, "utf8")), { token: "tok", accountId: "acc" });
-  assert.deepEqual(await loadCredentials(), { token: "tok", accountId: "acc" });
+  const credentials = await loadCredentials();
+  assert.deepEqual(credentials.pages, { token: "tok", accountId: "acc" });
+  assert.equal(credentials.github, undefined);
 });
 
-test("clearCredentials removes the saved file", async (t) => {
-  await withConfigDir(t);
-  clearEnv(t);
-  await saveCredentials({ token: "tok", accountId: "acc" });
+test("saving a second provider keeps the first one", async (t) => {
+  await sandbox(t);
+  await saveProviderCredentials("pages", { token: "tok", accountId: "acc" });
+  await saveProviderCredentials("github", { token: "gh", owner: "octo" });
+
+  const credentials = await loadCredentials();
+  assert.deepEqual(credentials.pages, { token: "tok", accountId: "acc" });
+  assert.deepEqual(credentials.github, { token: "gh", owner: "octo" });
+});
+
+test("clearCredentials removes one provider and keeps the other", async (t) => {
+  await sandbox(t);
+  await saveProviderCredentials("pages", { token: "tok", accountId: "acc" });
+  await saveProviderCredentials("github", { token: "gh", owner: "octo" });
+
+  await clearCredentials("pages");
+  const credentials = await loadCredentials();
+  assert.equal(credentials.pages, undefined);
+  assert.deepEqual(credentials.github, { token: "gh", owner: "octo" });
+
   await clearCredentials();
-  assert.equal(await loadCredentials(), null);
+  assert.deepEqual(await loadCredentials(), { pages: undefined, github: undefined });
 });
 
-test("environment credentials take precedence over the saved file", async (t) => {
-  await withConfigDir(t);
-  await saveCredentials({ token: "file-token", accountId: "file-account" });
+test("legacy flat credentials files are migrated on read", async (t) => {
+  await sandbox(t);
+  await writeFile(credentialsPath(), JSON.stringify({ token: "old", accountId: "old-acc" }));
+
+  assert.deepEqual((await loadCredentials()).pages, { token: "old", accountId: "old-acc" });
+});
+
+test("environment credentials take precedence over the file", async (t) => {
+  await sandbox(t);
+  await saveProviderCredentials("pages", { token: "file-token", accountId: "file-acc" });
+  await saveProviderCredentials("github", { token: "file-gh", owner: "file-owner" });
   process.env.CLOUDFLARE_API_TOKEN = "env-token";
-  process.env.CLOUDFLARE_ACCOUNT_ID = "env-account";
-  t.after(() => {
-    delete process.env.CLOUDFLARE_API_TOKEN;
-    delete process.env.CLOUDFLARE_ACCOUNT_ID;
-  });
+  process.env.CLOUDFLARE_ACCOUNT_ID = "env-acc";
+  process.env.GITHUB_TOKEN = "env-gh";
+  process.env.GITHUB_OWNER = "env-owner";
 
-  assert.deepEqual(await loadCredentials(), { token: "env-token", accountId: "env-account" });
+  const credentials = await loadCredentials();
+  assert.deepEqual(credentials.pages, { token: "env-token", accountId: "env-acc" });
+  assert.deepEqual(credentials.github, { token: "env-gh", owner: "env-owner" });
 });
 
-test("loadCredentials returns null when nothing is configured", async (t) => {
-  await withConfigDir(t);
-  clearEnv(t);
-  assert.equal(await loadCredentials(), null);
+test("loadCredentials returns nothing when no credentials exist", async (t) => {
+  await sandbox(t);
+  assert.deepEqual(await loadCredentials(), { pages: undefined, github: undefined });
+  assert.equal(await readFile(credentialsPath(), "utf8").catch(() => null), null);
 });

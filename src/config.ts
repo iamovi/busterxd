@@ -2,9 +2,23 @@ import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export interface Credentials {
+export interface PagesCredentials {
   token: string;
   accountId: string;
+}
+
+export interface GithubCredentials {
+  token: string;
+  owner?: string;
+}
+
+export interface Credentials {
+  pages?: PagesCredentials;
+  github?: GithubCredentials;
+}
+
+interface CredentialsFile extends Credentials {
+  version?: number;
 }
 
 export function configDir(): string {
@@ -15,32 +29,62 @@ export function credentialsPath(): string {
   return join(configDir(), "credentials.json");
 }
 
-export function credentialsFromEnv(): Credentials | null {
-  const token = process.env.CLOUDFLARE_API_TOKEN;
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  return token && accountId ? { token, accountId } : null;
+export function credentialsFromEnv(): Credentials {
+  const credentials: Credentials = {};
+  const cloudflareToken = process.env.CLOUDFLARE_API_TOKEN;
+  const cloudflareAccount = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (cloudflareToken && cloudflareAccount) {
+    credentials.pages = { token: cloudflareToken, accountId: cloudflareAccount };
+  }
+  const githubToken = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
+  if (githubToken) {
+    credentials.github = { token: githubToken, owner: process.env.GITHUB_OWNER || undefined };
+  }
+  return credentials;
 }
 
-export async function loadCredentials(): Promise<Credentials | null> {
-  const fromEnv = credentialsFromEnv();
-  if (fromEnv) return fromEnv;
+async function readCredentialsFile(): Promise<Credentials> {
   try {
-    const parsed = JSON.parse(await readFile(credentialsPath(), "utf8")) as Partial<Credentials>;
-    if (!parsed.token || !parsed.accountId) return null;
-    return { token: parsed.token, accountId: parsed.accountId };
+    const raw = JSON.parse(await readFile(credentialsPath(), "utf8")) as CredentialsFile & {
+      token?: string;
+      accountId?: string;
+    };
+    if (raw.token && raw.accountId) return { pages: { token: raw.token, accountId: raw.accountId } };
+    return { pages: raw.pages, github: raw.github };
   } catch {
-    return null;
+    return {};
   }
 }
 
-export async function saveCredentials(credentials: Credentials): Promise<string> {
+export async function loadCredentials(): Promise<Credentials> {
+  const file = await readCredentialsFile();
+  const env = credentialsFromEnv();
+  return { pages: env.pages ?? file.pages, github: env.github ?? file.github };
+}
+
+export async function saveProviderCredentials<K extends keyof Credentials>(
+  provider: K,
+  value: NonNullable<Credentials[K]>,
+): Promise<string> {
+  const existing = await readCredentialsFile();
+  const merged: CredentialsFile = { version: 1, ...existing, [provider]: value };
   await mkdir(configDir(), { recursive: true, mode: 0o700 });
   const path = credentialsPath();
-  await writeFile(path, `${JSON.stringify(credentials, null, 2)}\n`, { mode: 0o600 });
+  await writeFile(path, `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 });
   await chmod(path, 0o600);
   return path;
 }
 
-export async function clearCredentials(): Promise<void> {
-  await rm(credentialsPath(), { force: true });
+export async function clearCredentials(provider?: keyof Credentials): Promise<void> {
+  if (!provider) {
+    await rm(credentialsPath(), { force: true });
+    return;
+  }
+  const existing = await readCredentialsFile();
+  delete existing[provider];
+  if (!existing.pages && !existing.github) {
+    await rm(credentialsPath(), { force: true });
+    return;
+  }
+  await writeFile(credentialsPath(), `${JSON.stringify({ version: 1, ...existing }, null, 2)}\n`, { mode: 0o600 });
 }

@@ -2,80 +2,131 @@
 
 Publish a folder of static files to the web in one command.
 
-`busterxd` uploads a directory to Cloudflare Pages and gives you a `*.pages.dev` URL. No config file, no build step, no domain, no credit card, no storage bucket.
-
 ```sh
 npm install -g busterxd
 busterxd login
 busterxd deploy ./dist
 ```
 
-## Why it exists
+That prints a live URL such as `https://my-site.pages.dev`. No config file, no build step, no server, no domain, no credit card.
 
-surge.sh is a nice workflow, but it owns `surge.sh` and charges $30/month for password protection and redirects. `busterxd` is the free version of that workflow: it talks to the Cloudflare Pages direct-upload API, which on the free plan gives you unlimited bandwidth and requests, 20,000 files per site, 25 MiB per file, free TLS, preview URLs, and rollback.
+## Why
 
-Nothing to host. Nothing to pay for. No payment method on file.
+surge.sh is a good workflow, but it owns `surge.sh` and charges $30/month for redirects and password protection. `busterxd` gives you the same one-command publish on top of free tiers you can actually get without a payment method:
 
-## Requirements
+| Provider | URL | Cost | Notes |
+| --- | --- | --- | --- |
+| `pages` (default) | `https://<site>.pages.dev` | $0 | Cloudflare Pages. Unlimited bandwidth and requests, 20,000 files, previews, rollback. No card. |
+| `github` | `https://<user>.github.io/<site>/` | $0 | GitHub Pages. Uses the token you already have, but path-based URLs, 1 GB per site, no previews. |
 
-- Node 18 or newer
-- A free Cloudflare account (no card required for Pages)
+Both are clients for infrastructure you already get for free. Nothing is hosted by this project.
 
-## Setup
+## Install
 
-1. Create an API token: dash.cloudflare.com → My Profile → API Tokens → Create Token → Custom token
+```sh
+npm install -g busterxd
+```
+
+Requires Node 18 or newer. You can also run it without installing:
+
+```sh
+npx busterxd --help
+npx github:iamovi/busterxd --help
+```
+
+## Quickstart: Cloudflare Pages
+
+1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up). No payment method is needed for Pages.
+2. Go to **My Profile → API Tokens → Create Token → Create Custom Token**.
+   - Name: `busterxd`
    - Permissions: **Account → Cloudflare Pages → Edit**
-2. Find your account ID: dash.cloudflare.com → Workers & Pages → **Account ID** in the sidebar
-3. Save the credentials:
+   - Account resources: your account
+   - Create the token and copy it once.
+3. Find your **Account ID** on the **Workers & Pages** page, in the right-hand sidebar.
+4. Save the credentials:
 
 ```sh
 busterxd login --token <token> --account <account-id>
-# or answer the prompts
-busterxd login
 ```
 
-Credentials are written to `~/.busterxd/credentials.json` with mode `0600`. `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` take precedence over the file, so CI never needs to log in.
-
-## Usage
+5. Publish:
 
 ```sh
-busterxd deploy ./dist my-site         # publish; project name optional
-busterxd deploy ./dist --preview       # https://preview.my-site.pages.dev
-busterxd deploy ./dist -m "copy tweak" # deployment message
-busterxd list                          # projects
-busterxd list my-site                  # deployments of one project
-busterxd rollback my-site              # back to the previous deployment
-busterxd rollback my-site <deployment> # or a specific one
-busterxd teardown my-site --yes
-busterxd whoami
+mkdir demo && echo '<h1>hello</h1>' > demo/index.html
+busterxd deploy demo my-first-site
 ```
 
-If you omit the project name, `busterxd` uses `package.json`'s `name`, then the folder name.
+6. Open it:
+
+```sh
+busterxd open my-first-site
+```
+
+## Quickstart: GitHub Pages
+
+1. Create a token at [github.com/settings/tokens](https://github.com/settings/tokens) with the **`repo`** scope (classic), or a fine-grained token with **Administration: Read and write** and **Contents: Read and write** on your account.
+2. Log in:
+
+```sh
+busterxd login --provider github --token <token>
+```
+
+3. Publish:
+
+```sh
+busterxd deploy ./dist my-site --provider github
+```
+
+This creates the public repository `my-site`, commits your files, and enables Pages. The first build takes about a minute.
+
+## Commands
+
+```sh
+busterxd deploy [dir] [site]     # publish; both arguments optional
+busterxd deploy ./dist --preview # https://preview.<site>.pages.dev
+busterxd deploy ./dist --dry-run # show what would upload, publish nothing
+busterxd deploy ./dist -m "copy tweak"
+busterxd list                    # all sites
+busterxd list my-site            # deployments of one site
+busterxd rollback my-site        # previous deployment
+busterxd rollback my-site <id>   # specific deployment
+busterxd open my-site            # open in the browser
+busterxd teardown my-site --yes  # delete the site
+busterxd whoami                  # configured providers
+busterxd logout [--provider]     # remove credentials
+```
+
+Every command accepts `-p, --provider pages|github`. The default is `pages`, or `BUSTERXD_PROVIDER` if set.
+
+If you omit the site name, `busterxd` uses `package.json`'s `name`, then the folder name. Names are lowercased and hyphenated.
+
+Output:
 
 ```
-  project  my-site
+  provider pages
+  site     my-site
   branch   main
   files    42 (1.8 MB)
   upload   3 new, 39 cached
   url      https://my-site.pages.dev
 ```
 
-`--preview` deploys to a non-production branch, so production keeps serving until you deploy to `main` again.
-
 ## How it works
 
-Four API calls, the same ones Wrangler makes:
+**pages** makes the same four calls Wrangler makes:
 
 1. `GET .../upload-token` — deployment-scoped JWT
-2. `POST /pages/assets/check-missing` — which hashes the server already has
-3. `POST /pages/assets/upload` — only the missing files, base64 encoded
+2. `POST /pages/assets/check-missing` — hashes the server already has
+3. `POST /pages/assets/upload` — only the missing files, base64
 4. `POST .../deployments` — manifest plus branch, which flips traffic atomically
 
-Files are content-addressed, so redeploying an unchanged site uploads nothing. Deployments are immutable, so `rollback` is a single API call.
+Files are content-addressed, so redeploying an unchanged site uploads nothing. Deployments are immutable, so rollback is one API call.
+
+**github** creates a blob per unique file, builds one tree (a full snapshot, not a patch), commits it on `main`, moves the branch, and enables Pages. Rollback moves the branch back to an earlier commit. Preview branches are not supported by GitHub Pages.
 
 ## Ignoring files
 
-Drop a `.busterxdignore` at the root of the published folder. Syntax is gitignore-like:
+Add `.busterxdignore` to the folder you publish, with gitignore-like syntax:
 
 ```
 *.map
@@ -83,21 +134,47 @@ private/
 /assets/drafts/
 ```
 
-Dotfiles, `node_modules/`, and `.git/` are always skipped, with the exception of `.well-known/`.
+Dotfiles, `node_modules/`, and `.git/` are always skipped, except `.well-known/`. Files named `_headers` and `_redirects` are uploaded as-is and Cloudflare applies them.
 
-Files named `_headers` and `_redirects` are uploaded as-is and Cloudflare applies them.
+## Limits
 
-## Limits (Cloudflare Pages free plan)
+Cloudflare Pages free plan:
 
 | | |
 | --- | --- |
-| Files per project | 20,000 |
+| Files per site | 20,000 |
 | File size | 25 MiB |
 | Deployments | 500 per month |
 | Bandwidth | unlimited |
 | Requests | unlimited |
 | TLS | free on `*.pages.dev` |
-| Custom domains | 100 per project, free (needs a domain you own) |
+| Custom domains | 100 per site, free (needs a domain you own) |
+
+GitHub Pages free plan: 1 GB per site, 100 GB/month soft bandwidth, 10 builds/hour, public repositories only, and no commercial use.
+
+## Credentials
+
+Stored in `~/.busterxd/credentials.json`, mode `0600`. Override with:
+
+| Variable | Provider |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | pages |
+| `GITHUB_TOKEN` (+ optional `GITHUB_OWNER`) | github |
+| `BUSTERXD_PROVIDER` | default provider |
+| `BUSTERXD_CONFIG_DIR` | config location |
+| `BUSTERXD_API_URL` / `BUSTERXD_GITHUB_API_URL` | API base URLs, for testing |
+
+Environment variables win over the file, so CI needs no login.
+
+## FAQ
+
+**Can I use my own domain?** Yes on Cloudflare Pages, from the dashboard or with the Pages API. `busterxd` does not need to own a domain, which is why it can be free.
+
+**Why not `*.busterxd.com`?** That needs a registered domain, wildcard DNS, and wildcard TLS. That is a paid product, not a CLI.
+
+**Password protection?** Put the site behind Cloudflare Access (free for up to 50 users) in the dashboard.
+
+**Does it build my site?** No. You build, `busterxd` publishes the output directory. That is the whole point.
 
 ## Development
 
@@ -107,15 +184,6 @@ npm test        # node:test, no network
 npm run build   # tsc -> dist/
 node dist/cli.js --help
 ```
-
-Set `BUSTERXD_API_URL` to point the CLI at a mock API server.
-
-## Roadmap
-
-- GitHub Pages adapter (`user.github.io/repo`, no new account)
-- `--dry-run`
-- `busterxd open`
-- password gating through Cloudflare Access
 
 ## License
 

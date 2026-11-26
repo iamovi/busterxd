@@ -4,13 +4,46 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Command } from "commander";
-import { clearCredentials, credentialsFromEnv, credentialsPath, loadCredentials, saveCredentials } from "./config.js";
-import { deploySite } from "./deploy.js";
+import { clearCredentials, credentialsFromEnv, credentialsPath, loadCredentials, saveProviderCredentials } from "./config.js";
 import { inferProjectName, slugify } from "./naming.js";
-import { PagesApiError, PagesClient } from "./pages.js";
+import { openInBrowser } from "./open.js";
+import { PROVIDERS, ProviderError, type Provider, type ProviderName, type PublishEvent } from "./provider.js";
+import { GithubProvider } from "./providers/github.js";
+import { PagesProvider } from "./providers/pages.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
+
+const program = new Command();
+
+program
+  .name("busterxd")
+  .description("Publish a folder of static files to the web in one command.")
+  .version(version);
+
+function resolveProviderName(local?: string): ProviderName {
+  const value = local ?? process.env.BUSTERXD_PROVIDER ?? "pages";
+  if (!PROVIDERS.includes(value as ProviderName)) {
+    throw new Error(`Unknown provider: ${value}. Choose ${PROVIDERS.join(" or ")}.`);
+  }
+  return value as ProviderName;
+}
+
+async function createProvider(name: ProviderName): Promise<Provider> {
+  const credentials = await loadCredentials();
+  if (name === "pages") {
+    if (!credentials.pages) {
+      throw new Error(
+        "No Cloudflare credentials. Run `busterxd login --provider pages`, or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.",
+      );
+    }
+    return new PagesProvider(credentials.pages.token, credentials.pages.accountId, process.env.BUSTERXD_API_URL);
+  }
+  if (!credentials.github) {
+    throw new Error("No GitHub credentials. Run `busterxd login --provider github`, or set GITHUB_TOKEN.");
+  }
+  return new GithubProvider(credentials.github.token, credentials.github.owner, process.env.BUSTERXD_GITHUB_API_URL);
+}
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -18,12 +51,15 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-async function client(): Promise<PagesClient> {
-  const credentials = await loadCredentials();
-  if (!credentials) {
-    throw new Error("Not logged in. Run `busterxd login`, or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.");
+function mask(token: string): string {
+  return token.length <= 10 ? `${token.slice(0, 2)}…` : `${token.slice(0, 6)}…${token.slice(-4)}`;
+}
+
+function progress(event: PublishEvent): void {
+  if (event.type === "upload" && process.stderr.isTTY) {
+    process.stderr.write(`\r  upload   ${event.done}/${event.total}`);
+    if (event.done === event.total) process.stderr.write("\n");
   }
-  return new PagesClient(credentials.token, credentials.accountId, process.env.BUSTERXD_API_URL);
 }
 
 async function ask(question: string): Promise<string> {
@@ -35,103 +71,122 @@ async function ask(question: string): Promise<string> {
   }
 }
 
-const program = new Command();
-
-program
-  .name("busterxd")
-  .description("Publish a folder of static files to the web in one command.")
-  .version(version);
-
 program
   .command("login")
-  .description("Save Cloudflare credentials to ~/.busterxd/credentials.json")
-  .option("--token <token>", "API token with Account > Cloudflare Pages > Edit")
-  .option("--account <id>", "Cloudflare account ID")
-  .action(async (options: { token?: string; account?: string }) => {
-    const token = options.token ?? (await ask("API token: "));
-    const accountId = options.account ?? (await ask("Account ID: "));
-    if (!token || !accountId) throw new Error("Both a token and an account ID are required.");
-    const projects = await new PagesClient(token, accountId, process.env.BUSTERXD_API_URL).listProjects();
-    const path = await saveCredentials({ token, accountId });
-    const count = `${projects.length} project${projects.length === 1 ? "" : "s"}`;
-    console.log(`Logged in to account ${accountId} (${count}).`);
+  .description("Save provider credentials to ~/.busterxd/credentials.json")
+  .option("-p, --provider <provider>", "pages (default) or github")
+  .option("--token <token>", "API token")
+  .option("--account <id>", "Cloudflare account ID (pages)")
+  .option("--owner <login>", "GitHub user or organization (github)")
+  .action(async (options: { provider?: string; token?: string; account?: string; owner?: string }) => {
+    const name = resolveProviderName(options.provider);
+    if (name === "pages") {
+      const token = options.token ?? (await ask("Cloudflare API token: "));
+      const accountId = options.account ?? (await ask("Cloudflare account ID: "));
+      if (!token || !accountId) throw new Error("Both a token and an account ID are required.");
+      const sites = await new PagesProvider(token, accountId, process.env.BUSTERXD_API_URL).listSites();
+      const path = await saveProviderCredentials("pages", { token, accountId });
+      console.log(`Logged in to Cloudflare account ${accountId} (${sites.length} project${sites.length === 1 ? "" : "s"}).`);
+      console.log(`Credentials saved to ${path}`);
+      return;
+    }
+    const token = options.token ?? process.env.GITHUB_TOKEN ?? (await ask("GitHub token: "));
+    if (!token) throw new Error("A GitHub token is required.");
+    const provider = new GithubProvider(token, options.owner, process.env.BUSTERXD_GITHUB_API_URL);
+    const owner = await provider.account();
+    const path = await saveProviderCredentials("github", { token, owner });
+    console.log(`Logged in to GitHub as ${owner}.`);
     console.log(`Credentials saved to ${path}`);
   });
 
 program
   .command("whoami")
-  .description("Show the account and token in use")
+  .description("Show the configured providers")
   .action(async () => {
     const credentials = await loadCredentials();
-    if (!credentials) throw new Error("Not logged in. Run `busterxd login`.");
-    console.log(`account  ${credentials.accountId}`);
-    console.log(`token    ${credentials.token.slice(0, 6)}… (${credentials.token.length} chars)`);
-    console.log(`source   ${credentialsFromEnv() ? "environment" : credentialsPath()}`);
+    const env = credentialsFromEnv();
+    if (!credentials.pages && !credentials.github) {
+      throw new Error("Not logged in. Run `busterxd login`.");
+    }
+    if (credentials.pages) {
+      console.log(`pages    ${mask(credentials.pages.token)}  account ${credentials.pages.accountId}  ${env.pages ? "environment" : credentialsPath()}`);
+    }
+    if (credentials.github) {
+      console.log(`github   ${mask(credentials.github.token)}  ${credentials.github.owner ?? "token owner"}  ${env.github ? "environment" : credentialsPath()}`);
+    }
   });
 
 program
   .command("logout")
   .description("Remove saved credentials")
-  .action(async () => {
-    await clearCredentials();
-    console.log(`Removed ${credentialsPath()}`);
+  .option("-p, --provider <provider>", "only remove one provider")
+  .action(async (options: { provider?: string }) => {
+    const provider = options.provider ? resolveProviderName(options.provider) : undefined;
+    await clearCredentials(provider);
+    console.log(provider ? `Removed ${provider} credentials.` : `Removed ${credentialsPath()}`);
   });
 
 program
-  .command("deploy [dir] [name]")
+  .command("deploy [dir] [site]")
   .description("Publish a folder of static files")
+  .option("-p, --provider <provider>", "pages (default) or github")
   .option("--preview", "Deploy to a preview branch instead of production")
   .option("-b, --branch <branch>", "Branch to deploy to")
   .option("-m, --message <message>", "Deployment message")
+  .option("--dry-run", "Show what would be published without publishing")
   .action(
     async (
       dirArg: string | undefined,
-      nameArg: string | undefined,
-      options: { preview?: boolean; branch?: string; message?: string },
+      siteArg: string | undefined,
+      options: { provider?: string; preview?: boolean; branch?: string; message?: string; dryRun?: boolean },
     ) => {
       const dir = resolve(dirArg ?? ".");
       const info = await stat(dir).catch(() => null);
       if (!info?.isDirectory()) throw new Error(`Not a directory: ${dir}`);
-      const project = nameArg ? slugify(nameArg) : await inferProjectName(dir);
+      const name = resolveProviderName(options.provider);
+      const provider = await createProvider(name);
+      const site = siteArg ? slugify(siteArg) : await inferProjectName(dir);
       const branch = options.branch ?? (options.preview ? "preview" : "main");
-      const pages = await client();
-      const result = await deploySite(pages, {
+
+      const result = await provider.publish({
         dir,
-        project,
+        site,
         branch,
         message: options.message,
-        onEvent: (event) => {
-          if (event.type === "upload" && process.stderr.isTTY) {
-            process.stderr.write(`\r  upload   ${event.done}/${event.total}`);
-            if (event.done === event.total) process.stderr.write("\n");
-          }
-        },
+        dryRun: Boolean(options.dryRun),
+        onEvent: progress,
       });
-      console.log(`\n  project  ${project}`);
+
+      console.log(`\n  provider ${name}`);
+      console.log(`  site     ${site}`);
       console.log(`  branch   ${branch}`);
       console.log(`  files    ${result.files} (${formatBytes(result.bytes)})`);
       console.log(`  upload   ${result.uploaded} new, ${result.cached} cached`);
-      console.log(`  url      ${result.url}\n`);
+      console.log(`  ${result.dryRun ? "would be" : "url     "} ${result.url}`);
+      if (result.dryRun) console.log("\n  dry run: nothing was published\n");
+      else if (name === "github") console.log("  note     GitHub Pages takes about a minute to build\n");
+      else console.log("");
     },
   );
 
 program
-  .command("list [project]")
-  .description("List projects, or the deployments of one project")
-  .action(async (project?: string) => {
-    const pages = await client();
-    if (!project) {
-      const projects = await pages.listProjects();
-      if (projects.length === 0) {
-        console.log("No projects yet. Run `busterxd deploy`.");
+  .command("list [site]")
+  .description("List sites, or the deployments of one site")
+  .option("-p, --provider <provider>", "pages (default) or github")
+  .action(async (site: string | undefined, options: { provider?: string }) => {
+    const provider = await createProvider(resolveProviderName(options.provider));
+    if (!site) {
+      const sites = await provider.listSites();
+      if (sites.length === 0) {
+        console.log("No sites yet. Run `busterxd deploy`.");
         return;
       }
-      for (const item of projects) console.log(`${item.name.padEnd(28)} ${item.url ?? ""}`);
+      for (const item of sites) console.log(`${item.name.padEnd(28)} ${item.url ?? ""}`);
       return;
     }
-    const deployments = await pages.listDeployments(project);
+    const deployments = await provider.listDeployments(site);
     if (deployments.length === 0) {
-      console.log(`No deployments for ${project}.`);
+      console.log(`No deployments for ${site}.`);
       return;
     }
     for (const item of deployments) {
@@ -140,35 +195,42 @@ program
   });
 
 program
-  .command("rollback <project> [deployment]")
-  .description("Roll a project back to an earlier deployment")
-  .action(async (project: string, deployment?: string) => {
-    const pages = await client();
-    const info = await pages.getProject(project);
-    if (!info) throw new Error(`Project not found: ${project}`);
-    const deployments = await pages.listDeployments(project);
-    const current = info.canonicalDeployment?.id;
-    const target = deployment
-      ? deployments.find((item) => item.id === deployment || item.id.startsWith(deployment))
-      : deployments.find((item) => item.id !== current);
-    if (!target) throw new Error("No earlier deployment to roll back to.");
-    const result = await pages.rollback(project, target.id);
-    console.log(`Rolled back ${project} to ${target.id.slice(0, 8)} → ${result.url}`);
+  .command("rollback <site> [deployment]")
+  .description("Roll a site back to an earlier deployment")
+  .option("-p, --provider <provider>", "pages (default) or github")
+  .action(async (site: string, deployment: string | undefined, options: { provider?: string }) => {
+    const provider = await createProvider(resolveProviderName(options.provider));
+    const url = await provider.rollback(site, deployment);
+    console.log(`Rolled back ${site} → ${url}`);
   });
 
 program
-  .command("teardown <project>")
-  .description("Delete a project and everything published to it")
+  .command("teardown <site>")
+  .description("Delete a site and everything published to it")
+  .option("-p, --provider <provider>", "pages (default) or github")
   .option("-y, --yes", "Skip confirmation")
-  .action(async (project: string, options: { yes?: boolean }) => {
-    if (!options.yes) throw new Error(`Refusing to delete ${project} without --yes.`);
-    await (await client()).deleteProject(project);
-    console.log(`Deleted ${project}.`);
+  .action(async (site: string, options: { provider?: string; yes?: boolean }) => {
+    const name = resolveProviderName(options.provider);
+    if (!options.yes) throw new Error(`Refusing to delete ${site} without --yes.`);
+    await (await createProvider(name)).teardown(site);
+    console.log(`Deleted ${site} (${name}).`);
+  });
+
+program
+  .command("open <site>")
+  .description("Open a published site in the browser")
+  .option("-p, --provider <provider>", "pages (default) or github")
+  .action(async (site: string, options: { provider?: string }) => {
+    const provider = await createProvider(resolveProviderName(options.provider));
+    const url = await provider.siteUrl(site);
+    if (!url) throw new Error(`No published site named ${site}.`);
+    console.log(url);
+    if (!openInBrowser(url)) console.log("Could not open a browser; use the URL above.");
   });
 
 program.parseAsync().catch((error: unknown) => {
   const message =
-    error instanceof PagesApiError
+    error instanceof ProviderError
       ? `${error.message} [HTTP ${error.status}]`
       : error instanceof Error
         ? error.message
