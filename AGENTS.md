@@ -76,6 +76,9 @@ Publishing a folder is four steps:
 
 Endpoints under `/pages/assets/*` authenticate with that deployment JWT, not the API token.
 
+The account ID is optional. `GET /accounts` resolves it when a token can see exactly one account;
+`login` and `createProvider` both go through `resolveAccountId` in `src/cli.ts`.
+
 ### Asset keys
 
 The manifest maps `"/path"` to a 32-hex key, and the server dedupes on that key. The key is

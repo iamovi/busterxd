@@ -9,7 +9,7 @@ import { inferProjectName, slugify } from "./naming.js";
 import { openInBrowser } from "./open.js";
 import { PROVIDERS, ProviderError, type Provider, type ProviderName, type PublishEvent } from "./provider.js";
 import { GithubProvider } from "./providers/github.js";
-import { PagesProvider } from "./providers/pages.js";
+import { PagesClient, PagesProvider } from "./providers/pages.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
@@ -29,15 +29,41 @@ function resolveProviderName(local?: string): ProviderName {
   return value as ProviderName;
 }
 
+async function resolveAccountId(client: PagesClient, provided?: string): Promise<string> {
+  if (provided) return provided;
+  const accounts = await client.accounts();
+  if (accounts.length === 1) return accounts[0]!.id;
+  if (accounts.length === 0) {
+    throw new Error("This token cannot see any Cloudflare account. Recreate it with Account → Cloudflare Pages → Edit.");
+  }
+  if (!process.stdin.isTTY) {
+    const list = accounts.map((account) => `${account.name} (${account.id})`).join(", ");
+    throw new Error(`This token can see several accounts: ${list}. Pass --account <id>.`);
+  }
+  console.log("This token can see several accounts:");
+  for (const account of accounts) console.log(`  ${account.id}  ${account.name}`);
+  const answer = await ask("Account ID: ");
+  if (!answer) throw new Error("An account ID is required.");
+  return answer;
+}
+
 async function createProvider(name: ProviderName): Promise<Provider> {
   const credentials = await loadCredentials();
   if (name === "pages") {
     if (!credentials.pages) {
       throw new Error(
-        "No Cloudflare credentials. Run `busterxd login --provider pages`, or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.",
+        "No Cloudflare credentials. Run `busterxd login --provider pages`, or set CLOUDFLARE_API_TOKEN.",
       );
     }
-    return new PagesProvider(credentials.pages.token, credentials.pages.accountId, process.env.BUSTERXD_API_URL);
+    const baseUrl = process.env.BUSTERXD_API_URL;
+    let accountId = credentials.pages.accountId;
+    if (!accountId) {
+      accountId = await resolveAccountId(new PagesClient(credentials.pages.token, undefined, baseUrl));
+      if (!credentialsFromEnv().pages) {
+        await saveProviderCredentials("pages", { token: credentials.pages.token, accountId });
+      }
+    }
+    return new PagesProvider(credentials.pages.token, accountId, baseUrl);
   }
   if (!credentials.github) {
     throw new Error("No GitHub credentials. Run `busterxd login --provider github`, or set GITHUB_TOKEN.");
@@ -76,15 +102,20 @@ program
   .description("Save provider credentials to ~/.busterxd/credentials.json")
   .option("-p, --provider <provider>", "pages (default) or github")
   .option("--token <token>", "API token")
-  .option("--account <id>", "Cloudflare account ID (pages)")
+  .option("--account <id>", "Cloudflare account ID (pages); detected from the token if omitted")
   .option("--owner <login>", "GitHub user or organization (github)")
   .action(async (options: { provider?: string; token?: string; account?: string; owner?: string }) => {
     const name = resolveProviderName(options.provider);
     if (name === "pages") {
+      if (!options.token) {
+        console.log("Create a token: https://dash.cloudflare.com/profile/api-tokens");
+        console.log("  Permission: Account → Cloudflare Pages → Edit");
+        console.log("");
+      }
       const token = options.token ?? (await ask("Cloudflare API token: "));
-      const accountId = options.account ?? (await ask("Cloudflare account ID: "));
-      if (!token || !accountId) throw new Error("Both a token and an account ID are required.");
-      const sites = await new PagesProvider(token, accountId, process.env.BUSTERXD_API_URL).listSites();
+      if (!token) throw new Error("A Cloudflare API token is required.");
+      const accountId = await resolveAccountId(new PagesClient(token, options.account, process.env.BUSTERXD_API_URL), options.account);
+      const sites = await new PagesClient(token, accountId, process.env.BUSTERXD_API_URL).listProjects();
       const path = await saveProviderCredentials("pages", { token, accountId });
       console.log(`Logged in to Cloudflare account ${accountId} (${sites.length} project${sites.length === 1 ? "" : "s"}).`);
       console.log(`Credentials saved to ${path}`);
@@ -109,7 +140,7 @@ program
       throw new Error("Not logged in. Run `busterxd login`.");
     }
     if (credentials.pages) {
-      console.log(`pages    ${mask(credentials.pages.token)}  account ${credentials.pages.accountId}  ${env.pages ? "environment" : credentialsPath()}`);
+      console.log(`pages    ${mask(credentials.pages.token)}  account ${credentials.pages.accountId ?? "unresolved"}  ${env.pages ? "environment" : credentialsPath()}`);
     }
     if (credentials.github) {
       console.log(`github   ${mask(credentials.github.token)}  ${credentials.github.owner ?? "token owner"}  ${env.github ? "environment" : credentialsPath()}`);

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { collectFiles, createIgnore } from "../src/files.js";
-import { PagesProvider } from "../src/providers/pages.js";
+import { PagesClient, PagesProvider } from "../src/providers/pages.js";
 
 interface Call {
   url: string;
@@ -172,4 +172,23 @@ test("pages: API failures surface the Cloudflare error message", async (t) => {
     new PagesProvider("api-token", "acc", API).listSites(),
     (error: unknown) => error instanceof Error && /denied/.test(error.message),
   );
+});
+
+test("pages: lists accounts so the account id can be detected", async (t) => {
+  const calls = installFetch(t, (call) => {
+    if (call.url === `${API}/accounts?per_page=50`) return json([{ id: "acc-1", name: "Personal" }]);
+    return undefined;
+  });
+
+  const accounts = await new PagesClient("tok", undefined, API).accounts();
+
+  assert.deepEqual(accounts, [{ id: "acc-1", name: "Personal" }]);
+  assert.equal(calls.length, 1);
+  assert.equal(new Headers(calls[0]!.init.headers).get("Authorization"), "Bearer tok");
+});
+
+test("pages: refuses account scoped calls until an account id is known", async (t) => {
+  installFetch(t, () => undefined);
+
+  await assert.rejects(() => new PagesClient("tok", undefined, API).listProjects(), /Missing Cloudflare account ID/);
 });

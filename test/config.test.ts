@@ -93,3 +93,13 @@ test("loadCredentials returns nothing when no credentials exist", async (t) => {
   assert.deepEqual(await loadCredentials(), { pages: undefined, github: undefined });
   assert.equal(await readFile(credentialsPath(), "utf8").catch(() => null), null);
 });
+
+test("a Cloudflare token alone configures pages", async (t) => {
+  await sandbox(t);
+  process.env.CLOUDFLARE_API_TOKEN = "env-token";
+
+  const credentials = await loadCredentials();
+
+  assert.equal(credentials.pages?.token, "env-token");
+  assert.equal(credentials.pages?.accountId, undefined);
+});

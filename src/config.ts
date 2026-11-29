@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 export interface PagesCredentials {
   token: string;
-  accountId: string;
+  accountId?: string;
 }
 
 export interface GithubCredentials {
@@ -33,8 +33,8 @@ export function credentialsFromEnv(): Credentials {
   const credentials: Credentials = {};
   const cloudflareToken = process.env.CLOUDFLARE_API_TOKEN;
   const cloudflareAccount = process.env.CLOUDFLARE_ACCOUNT_ID;
-  if (cloudflareToken && cloudflareAccount) {
-    credentials.pages = { token: cloudflareToken, accountId: cloudflareAccount };
+  if (cloudflareToken) {
+    credentials.pages = { token: cloudflareToken, accountId: cloudflareAccount || undefined };
   }
   const githubToken = process.env.BUSTERXD_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
   if (githubToken) {
@@ -49,7 +49,7 @@ async function readCredentialsFile(): Promise<Credentials> {
       token?: string;
       accountId?: string;
     };
-    if (raw.token && raw.accountId) return { pages: { token: raw.token, accountId: raw.accountId } };
+    if (raw.token) return { pages: { token: raw.token, accountId: raw.accountId || undefined } };
     return { pages: raw.pages, github: raw.github };
   } catch {
     return {};

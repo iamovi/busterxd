@@ -70,12 +70,26 @@ function toProject(raw: RawProject): Project {
   };
 }
 
+export interface Account {
+  id: string;
+  name: string;
+}
+
 export class PagesClient {
   constructor(
     private readonly token: string,
-    private readonly accountId: string,
+    private accountId: string | undefined,
     private readonly baseUrl = DEFAULT_API,
   ) {}
+
+  private acct(): string {
+    if (!this.accountId) throw new Error("Missing Cloudflare account ID. Run `busterxd login`.");
+    return this.accountId;
+  }
+
+  async accounts(): Promise<Account[]> {
+    return this.request<Account[]>("/accounts?per_page=50");
+  }
 
   private async request<T>(path: string, init: RequestInit = {}, token = this.token): Promise<T> {
     const headers = new Headers(init.headers);
@@ -100,7 +114,7 @@ export class PagesClient {
 
   async getProject(name: string): Promise<Project | null> {
     try {
-      return toProject(await this.request<RawProject>(`/accounts/${this.accountId}/pages/projects/${name}`));
+      return toProject(await this.request<RawProject>(`/accounts/${this.acct()}/pages/projects/${name}`));
     } catch (error) {
       if (error instanceof ProviderError && (error.status === 404 || error.code === 8000007)) return null;
       throw error;
@@ -110,7 +124,7 @@ export class PagesClient {
   async createProject(name: string, productionBranch = "main"): Promise<Project> {
     try {
       return toProject(
-        await this.request<RawProject>(`/accounts/${this.accountId}/pages/projects`, {
+        await this.request<RawProject>(`/accounts/${this.acct()}/pages/projects`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name, production_branch: productionBranch }),
@@ -130,11 +144,11 @@ export class PagesClient {
   }
 
   async listProjects(): Promise<Project[]> {
-    return (await this.request<RawProject[]>(`/accounts/${this.accountId}/pages/projects`)).map(toProject);
+    return (await this.request<RawProject[]>(`/accounts/${this.acct()}/pages/projects`)).map(toProject);
   }
 
   async uploadToken(project: string): Promise<string> {
-    const raw = await this.request<{ jwt: string }>(`/accounts/${this.accountId}/pages/projects/${project}/upload-token`);
+    const raw = await this.request<{ jwt: string }>(`/accounts/${this.acct()}/pages/projects/${project}/upload-token`);
     return raw.jwt;
   }
 
@@ -171,7 +185,7 @@ export class PagesClient {
     form.set("branch", options.branch);
     if (options.commitMessage) form.set("commit_message", options.commitMessage);
     return toDeployment(
-      await this.request<RawDeployment>(`/accounts/${this.accountId}/pages/projects/${project}/deployments`, {
+      await this.request<RawDeployment>(`/accounts/${this.acct()}/pages/projects/${project}/deployments`, {
         method: "POST",
         body: form,
       }),
@@ -180,7 +194,7 @@ export class PagesClient {
 
   async listDeployments(project: string): Promise<DeploymentInfo[]> {
     const raw = await this.request<RawDeployment[]>(
-      `/accounts/${this.accountId}/pages/projects/${project}/deployments?per_page=25`,
+      `/accounts/${this.acct()}/pages/projects/${project}/deployments?per_page=25`,
     );
     return raw.map(toDeployment);
   }
@@ -188,14 +202,14 @@ export class PagesClient {
   async rollback(project: string, deploymentId: string): Promise<DeploymentInfo> {
     return toDeployment(
       await this.request<RawDeployment>(
-        `/accounts/${this.accountId}/pages/projects/${project}/deployments/${deploymentId}/rollback`,
+        `/accounts/${this.acct()}/pages/projects/${project}/deployments/${deploymentId}/rollback`,
         { method: "POST" },
       ),
     );
   }
 
   async deleteProject(project: string): Promise<void> {
-    await this.request(`/accounts/${this.accountId}/pages/projects/${project}`, { method: "DELETE" });
+    await this.request(`/accounts/${this.acct()}/pages/projects/${project}`, { method: "DELETE" });
   }
 }
 
@@ -220,7 +234,7 @@ export class PagesProvider implements Provider {
   readonly name = "pages" as const;
   private readonly client: PagesClient;
 
-  constructor(token: string, accountId: string, baseUrl = DEFAULT_API) {
+  constructor(token: string, accountId: string | undefined, baseUrl = DEFAULT_API) {
     this.client = new PagesClient(token, accountId, baseUrl);
   }
 

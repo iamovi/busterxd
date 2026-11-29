@@ -42,14 +42,15 @@ npx github:iamovi/busterxd --help
    - Permissions: **Account → Cloudflare Pages → Edit**
    - Account resources: your account
    - Create the token and copy it once.
-3. Find your **Account ID** on the **Workers & Pages** page, in the right-hand sidebar.
-4. Save the credentials:
+3. Save the token:
 
 ```sh
-busterxd login --token <token> --account <account-id>
+busterxd login --token <token>
 ```
 
-5. Publish:
+The account ID is detected from the token, so there is nothing else to look up. If the token can see several accounts, `login` lists them and asks which one to use; `--account <id>` skips the question.
+
+4. Publish:
 
 ```sh
 mkdir demo && echo '<h1>hello</h1>' > demo/index.html
@@ -59,7 +60,7 @@ busterxd deploy demo my-first-site
 If someone already owns that name on `pages.dev`, Cloudflare appends a suffix, for example
 `my-first-site-8as.pages.dev`. The URL printed at the end is always the real one.
 
-6. Open it:
+5. Open it:
 
 ```sh
 busterxd open my-first-site
@@ -166,7 +167,7 @@ Stored in `~/.busterxd/credentials.json`, mode `0600`. Override with:
 
 | Variable | Provider |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | pages |
+| `CLOUDFLARE_API_TOKEN` (+ optional `CLOUDFLARE_ACCOUNT_ID`) | pages |
 | `BUSTERXD_GITHUB_TOKEN` or `GITHUB_TOKEN` (+ optional `GITHUB_OWNER`) | github |
 | `BUSTERXD_PROVIDER` | default provider |
 | `BUSTERXD_CONFIG_DIR` | config location |
@@ -178,7 +179,7 @@ Environment variables win over the file, so CI needs no login.
 
 **Do I need a Cloudflare account and a token?** Yes. The site is created inside your own account, so publishing needs a credential that proves the account is yours. Setup takes about a minute and happens once; after that `deploy` needs nothing but the folder. There is no anonymous mode, because that would mean every site lived in an account owned by this project, which needs a server and abuse handling.
 
-**Can I publish from CI without logging in?** Yes. Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (or a GitHub token) in the environment and run `busterxd deploy ./dist`. Environment variables win over the saved file, so no `busterxd login` is needed.
+**Can I publish from CI without logging in?** Yes. Set `CLOUDFLARE_API_TOKEN` (or a GitHub token) in the environment and run `busterxd deploy ./dist`. Environment variables win over the saved file, so no `busterxd login` is needed.
 
 **Can I use my own domain?** Yes on Cloudflare Pages, from the dashboard or with the Pages API. `busterxd` does not need to own a domain, which is why it can be free.
 
