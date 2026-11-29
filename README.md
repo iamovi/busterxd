@@ -159,7 +159,7 @@ Stored in `~/.busterxd/credentials.json`, mode `0600`. Override with:
 | Variable | Provider |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | pages |
-| `GITHUB_TOKEN` (+ optional `GITHUB_OWNER`) | github |
+| `BUSTERXD_GITHUB_TOKEN` or `GITHUB_TOKEN` (+ optional `GITHUB_OWNER`) | github |
 | `BUSTERXD_PROVIDER` | default provider |
 | `BUSTERXD_CONFIG_DIR` | config location |
 | `BUSTERXD_API_URL` / `BUSTERXD_GITHUB_API_URL` | API base URLs, for testing |

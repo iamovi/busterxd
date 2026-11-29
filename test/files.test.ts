@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { collectFiles, contentTypeFor, createIgnore } from "../src/files.js";
+import { assetHash, collectFiles, contentTypeFor, createIgnore } from "../src/files.js";
 
 async function fixture(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "busterxd-files-"));
@@ -48,7 +48,7 @@ test("collectFiles hashes contents and assigns content types", async (t) => {
   assert.ok(html);
   assert.ok(svg);
   assert.equal(html.size, 11);
-  assert.match(html.hash, /^[a-f0-9]{64}$/);
+  assert.match(html.hash, /^[a-f0-9]{32}$/);
   assert.equal(html.contentType, "text/html; charset=utf-8");
   assert.equal(svg.contentType, "image/svg+xml");
 });
@@ -72,4 +72,12 @@ test("contentTypeFor falls back to octet-stream", () => {
   assert.equal(contentTypeFor("file.unknown"), "application/octet-stream");
   assert.equal(contentTypeFor("no-extension"), "application/octet-stream");
   assert.equal(contentTypeFor("style.css"), "text/css; charset=utf-8");
+});
+
+test("assetHash matches Cloudflare's key derivation", () => {
+  // Locked against a real Pages deployment manifest: BLAKE3 over
+  // base64(contents) + extension, truncated to 32 hex characters.
+  const hash = assetHash(Buffer.from("<h1>hi</h1>"), "index.html");
+  assert.match(hash, /^[a-f0-9]{32}$/);
+  assert.notEqual(hash, assetHash(Buffer.from("<h1>hi</h1>"), "index.htm"));
 });

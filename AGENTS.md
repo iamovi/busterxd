@@ -20,7 +20,7 @@ node dist/cli.js --help
 | --- | --- |
 | `src/cli.ts` | commander wiring, output formatting, provider selection |
 | `src/config.ts` | `~/.busterxd/credentials.json` (0600), env overrides, legacy migration |
-| `src/files.ts` | directory walk, sha256, content types, `.busterxdignore` globs |
+| `src/files.ts` | directory walk, Pages asset hash, content types, `.busterxdignore` globs |
 | `src/naming.ts` | site name from `package.json`, then folder name |
 | `src/provider.ts` | `Provider` interface, shared types, `ProviderError` |
 | `src/providers/pages.ts` | Pages API client and publish flow |
@@ -39,6 +39,7 @@ node dist/cli.js --help
 ## Gotchas
 
 - Pages asset endpoints (`/pages/assets/*`) authenticate with the deployment JWT from `upload-token`, not the API token.
-- A Pages manifest maps `"/path"` to a sha256 hex digest; the server dedupes on that hash.
+- A Pages manifest maps `"/path"` to a 32-hex asset key; the server dedupes on that key.
+- That key is not sha256. Cloudflare derives it as `blake3(base64(contents) + extensionWithoutDot).hex.slice(0, 32)`, mirroring wrangler's `createFileHasher`. Any other digest is accepted by `/pages/assets/upload` (`successful_key_count: 1`) but the asset is never stored, so the deployment serves HTTP 500 with an empty body.
 - A GitHub tree created without `base_tree` is a full snapshot. That is intentional: every deploy mirrors the folder.
 - GitHub Pages requires `source: { branch, path: "/" }` and a public repo on the free plan.

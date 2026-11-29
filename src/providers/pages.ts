@@ -277,8 +277,10 @@ export class PagesProvider implements Provider {
     });
     input.onEvent?.({ type: "deploy", url: deployment.url });
 
+    const productionUrl = input.branch === (existing?.productionBranch ?? "main") ? (existing?.url ?? url) : deployment.url;
+
     return {
-      url: deployment.url,
+      url: productionUrl,
       deploymentId: deployment.id,
       files: files.length,
       bytes,

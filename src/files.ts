@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { extname, join, relative, sep } from "node:path";
+import { blake3 } from "@noble/hashes/blake3.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 
 export interface SiteFile {
   path: string;
@@ -100,6 +101,14 @@ function isHidden(segment: string): boolean {
   return segment.startsWith(".") && segment !== ".well-known";
 }
 
+// Cloudflare Pages content-addresses assets with the first 32 hex chars of
+// BLAKE3 over base64(contents) followed by the extension without its dot.
+// Keys must match exactly or the upload is accepted but never served.
+export function assetHash(contents: Buffer, path: string): string {
+  const input = contents.toString("base64") + extname(path).slice(1);
+  return bytesToHex(blake3(new TextEncoder().encode(input))).slice(0, 32);
+}
+
 export async function collectFiles(root: string, ignore: IgnoreMatcher): Promise<SiteFile[]> {
   const files: SiteFile[] = [];
 
@@ -117,7 +126,7 @@ export async function collectFiles(root: string, ignore: IgnoreMatcher): Promise
         files.push({
           path,
           size: contents.byteLength,
-          hash: createHash("sha256").update(contents).digest("hex"),
+          hash: assetHash(contents, path),
           contentType: contentTypeFor(path),
         });
       }

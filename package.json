@@ -3,9 +3,15 @@
   "version": "1.0.0",
   "description": "Publish a folder of static files to the web in one command.",
   "type": "module",
-  "bin": { "busterxd": "./dist/cli.js" },
-  "files": ["dist"],
-  "engines": { "node": ">=18" },
+  "bin": {
+    "busterxd": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/cli.ts",
@@ -13,12 +19,33 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
-  "keywords": ["static", "hosting", "deploy", "publish", "cli", "cloudflare-pages", "github-pages", "surge"],
+  "keywords": [
+    "static",
+    "hosting",
+    "deploy",
+    "publish",
+    "cli",
+    "cloudflare-pages",
+    "github-pages",
+    "surge"
+  ],
   "license": "MIT",
   "author": "Hasan Ovi",
   "homepage": "https://github.com/iamovi/busterxd#readme",
-  "repository": { "type": "git", "url": "git+https://github.com/iamovi/busterxd.git" },
-  "bugs": { "url": "https://github.com/iamovi/busterxd/issues" },
-  "dependencies": { "commander": "^12.1.0" },
-  "devDependencies": { "@types/node": "^22.10.2", "tsx": "^4.19.2", "typescript": "^5.7.2" }
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iamovi/busterxd.git"
+  },
+  "bugs": {
+    "url": "https://github.com/iamovi/busterxd/issues"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "commander": "^12.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
 }

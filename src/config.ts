@@ -36,7 +36,7 @@ export function credentialsFromEnv(): Credentials {
   if (cloudflareToken && cloudflareAccount) {
     credentials.pages = { token: cloudflareToken, accountId: cloudflareAccount };
   }
-  const githubToken = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
+  const githubToken = process.env.BUSTERXD_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
   if (githubToken) {
     credentials.github = { token: githubToken, owner: process.env.GITHUB_OWNER || undefined };
   }
