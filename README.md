@@ -34,6 +34,24 @@ npx busterxd --help
 npx github:iamovi/busterxd --help
 ```
 
+## Sign in
+
+`busterxd login` asks where the site should live:
+
+```
+How do you want to sign in?
+  1) GitHub     browser approval, hosts on GitHub Pages
+  2) Cloudflare paste an API token, hosts on Cloudflare Pages
+Choose [2]:
+```
+
+- **GitHub** shows a code, opens `github.com/login/device`, and waits for approval. If the GitHub CLI (`gh`) is already signed in, that token is reused instead. `--token` skips the prompt entirely.
+- **Cloudflare** wants an API token with `Account → Cloudflare Pages → Edit`. The account ID is detected from the token, so nothing else is needed.
+
+Both can be configured at once. `deploy` uses whichever provider has credentials; override with `-p pages|github`. Tokens in the environment always win, which is what CI should use.
+
+Browser sign-in for GitHub requires `BUSTERXD_GITHUB_CLIENT_ID` pointing at an OAuth App with device flow enabled. Without it, `login` falls back to `gh` or a pasted token.
+
 ## Quickstart: Cloudflare Pages
 
 1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up). No payment method is needed for Pages.

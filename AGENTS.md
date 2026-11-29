@@ -51,6 +51,7 @@ files, so skipping the clean ships dead modules in the tarball.
 | `src/providers/github.ts` | Git Data API blobs/tree/commit/ref plus Pages enablement |
 | `src/pool.ts` | bounded concurrency helper |
 | `src/open.ts` | open a URL in the browser |
+| `src/login.ts` | GitHub device flow (browser sign-in) and `gh` token reuse |
 
 Adding a provider means implementing `Provider` in `src/provider.ts` and registering it in
 `src/cli.ts`. Nothing else should need to know which provider is active.
@@ -144,6 +145,9 @@ permissions fail with `403 Resource not accessible by integration`. Pages requir
 - Credentials live at `~/.busterxd/credentials.json`, never in the repo. Environment
   variables override the file.
 - Env precedence for GitHub tokens: `BUSTERXD_GITHUB_TOKEN` -> `GITHUB_TOKEN` -> `GH_TOKEN`.
+- GitHub browser sign-in needs `BUSTERXD_GITHUB_CLIENT_ID` from an OAuth App with device flow
+  enabled. Device flow has no client secret, so the ID is safe to bake into the source once
+  the app exists.
 - Secrets configured in the hosting workspace are injected when a conversation starts. A
   value added mid-conversation is invisible to the running session - restart or start a new
   conversation instead of debugging the command.

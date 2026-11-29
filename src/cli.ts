@@ -9,6 +9,7 @@ import { inferProjectName, slugify } from "./naming.js";
 import { openInBrowser } from "./open.js";
 import { PROVIDERS, ProviderError, type Provider, type ProviderName, type PublishEvent } from "./provider.js";
 import { GithubProvider } from "./providers/github.js";
+import { ghCliToken, githubDeviceLogin } from "./login.js";
 import { PagesClient, PagesProvider } from "./providers/pages.js";
 
 const require = createRequire(import.meta.url);
@@ -21,12 +22,47 @@ program
   .description("Publish a folder of static files to the web in one command.")
   .version(version);
 
-function resolveProviderName(local?: string): ProviderName {
-  const value = local ?? process.env.BUSTERXD_PROVIDER ?? "pages";
-  if (!PROVIDERS.includes(value as ProviderName)) {
-    throw new Error(`Unknown provider: ${value}. Choose ${PROVIDERS.join(" or ")}.`);
+async function resolveProviderName(local?: string): Promise<ProviderName> {
+  const value = local ?? process.env.BUSTERXD_PROVIDER;
+  if (value) {
+    if (!PROVIDERS.includes(value as ProviderName)) {
+      throw new Error(`Unknown provider: ${value}. Choose ${PROVIDERS.join(" or ")}.`);
+    }
+    return value as ProviderName;
   }
-  return value as ProviderName;
+  const credentials = await loadCredentials();
+  if (credentials.pages) return "pages";
+  if (credentials.github) return "github";
+  return "pages";
+}
+
+const GITHUB_CLIENT_ID = process.env.BUSTERXD_GITHUB_CLIENT_ID ?? "";
+
+async function chooseLoginMethod(): Promise<ProviderName> {
+  console.log("How do you want to sign in?");
+  console.log("  1) GitHub     browser approval, hosts on GitHub Pages");
+  console.log("  2) Cloudflare paste an API token, hosts on Cloudflare Pages");
+  const answer = (await ask("Choose [2]: ")).trim();
+  return answer === "1" ? "github" : "pages";
+}
+
+async function githubLoginToken(): Promise<string> {
+  const env = process.env.BUSTERXD_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
+  if (env) return env;
+  if (GITHUB_CLIENT_ID) {
+    try {
+      return await githubDeviceLogin(GITHUB_CLIENT_ID);
+    } catch (error) {
+      console.log(`Browser sign-in failed: ${(error as Error).message}`);
+    }
+  }
+  const fromCli = await ghCliToken();
+  if (fromCli) {
+    console.log("Using the token saved by the GitHub CLI.");
+    return fromCli;
+  }
+  if (!GITHUB_CLIENT_ID) console.log("Create a token: https://github.com/settings/tokens (scope: repo)");
+  return ask("GitHub token: ");
 }
 
 async function resolveAccountId(client: PagesClient, provided?: string): Promise<string> {
@@ -105,7 +141,10 @@ program
   .option("--account <id>", "Cloudflare account ID (pages); detected from the token if omitted")
   .option("--owner <login>", "GitHub user or organization (github)")
   .action(async (options: { provider?: string; token?: string; account?: string; owner?: string }) => {
-    const name = resolveProviderName(options.provider);
+    if (!options.provider && !options.token && process.stdin.isTTY) {
+      options.provider = await chooseLoginMethod();
+    }
+    const name = await resolveProviderName(options.provider);
     if (name === "pages") {
       if (!options.token) {
         console.log("Create a token: https://dash.cloudflare.com/profile/api-tokens");
@@ -121,7 +160,7 @@ program
       console.log(`Credentials saved to ${path}`);
       return;
     }
-    const token = options.token ?? process.env.GITHUB_TOKEN ?? (await ask("GitHub token: "));
+    const token = options.token ?? (await githubLoginToken());
     if (!token) throw new Error("A GitHub token is required.");
     const provider = new GithubProvider(token, options.owner, process.env.BUSTERXD_GITHUB_API_URL);
     const owner = await provider.account();
@@ -152,7 +191,7 @@ program
   .description("Remove saved credentials")
   .option("-p, --provider <provider>", "only remove one provider")
   .action(async (options: { provider?: string }) => {
-    const provider = options.provider ? resolveProviderName(options.provider) : undefined;
+    const provider = options.provider ? await resolveProviderName(options.provider) : undefined;
     await clearCredentials(provider);
     console.log(provider ? `Removed ${provider} credentials.` : `Removed ${credentialsPath()}`);
   });
@@ -174,7 +213,7 @@ program
       const dir = resolve(dirArg ?? ".");
       const info = await stat(dir).catch(() => null);
       if (!info?.isDirectory()) throw new Error(`Not a directory: ${dir}`);
-      const name = resolveProviderName(options.provider);
+      const name = await resolveProviderName(options.provider);
       const provider = await createProvider(name);
       const site = siteArg ? slugify(siteArg) : await inferProjectName(dir);
       const branch = options.branch ?? (options.preview ? "preview" : "main");
@@ -205,7 +244,7 @@ program
   .description("List sites, or the deployments of one site")
   .option("-p, --provider <provider>", "pages (default) or github")
   .action(async (site: string | undefined, options: { provider?: string }) => {
-    const provider = await createProvider(resolveProviderName(options.provider));
+    const provider = await createProvider(await resolveProviderName(options.provider));
     if (!site) {
       const sites = await provider.listSites();
       if (sites.length === 0) {
@@ -230,7 +269,7 @@ program
   .description("Roll a site back to an earlier deployment")
   .option("-p, --provider <provider>", "pages (default) or github")
   .action(async (site: string, deployment: string | undefined, options: { provider?: string }) => {
-    const provider = await createProvider(resolveProviderName(options.provider));
+    const provider = await createProvider(await resolveProviderName(options.provider));
     const url = await provider.rollback(site, deployment);
     console.log(`Rolled back ${site} → ${url}`);
   });
@@ -241,7 +280,7 @@ program
   .option("-p, --provider <provider>", "pages (default) or github")
   .option("-y, --yes", "Skip confirmation")
   .action(async (site: string, options: { provider?: string; yes?: boolean }) => {
-    const name = resolveProviderName(options.provider);
+    const name = await resolveProviderName(options.provider);
     if (!options.yes) throw new Error(`Refusing to delete ${site} without --yes.`);
     await (await createProvider(name)).teardown(site);
     console.log(`Deleted ${site} (${name}).`);
@@ -252,7 +291,7 @@ program
   .description("Open a published site in the browser")
   .option("-p, --provider <provider>", "pages (default) or github")
   .action(async (site: string, options: { provider?: string }) => {
-    const provider = await createProvider(resolveProviderName(options.provider));
+    const provider = await createProvider(await resolveProviderName(options.provider));
     const url = await provider.siteUrl(site);
     if (!url) throw new Error(`No published site named ${site}.`);
     console.log(url);
