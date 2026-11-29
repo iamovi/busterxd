@@ -34,7 +34,9 @@ test("saveProviderCredentials writes a private file that loadCredentials reads b
 
   const path = await saveProviderCredentials("pages", { token: "tok", accountId: "acc" });
   assert.equal(path, credentialsPath());
-  assert.equal((await stat(path)).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal((await stat(path)).mode & 0o777, 0o600);
+  }
 
   const credentials = await loadCredentials();
   assert.deepEqual(credentials.pages, { token: "tok", accountId: "acc" });
