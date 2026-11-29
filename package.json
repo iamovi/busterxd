@@ -1,13 +1,14 @@
 {
   "name": "busterxd",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Publish a folder of static files to the web in one command.",
   "type": "module",
   "bin": {
-    "busterxd": "./dist/cli.js"
+    "busterxd": "./bin/busterxd.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "bin"
   ],
   "engines": {
     "node": ">=18"
@@ -15,6 +16,7 @@
   "scripts": {
     "build": "npm run clean && tsc -p tsconfig.json",
     "dev": "tsx src/cli.ts",
+    "prepare": "npm run build",
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",

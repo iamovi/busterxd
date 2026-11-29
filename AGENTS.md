@@ -131,7 +131,11 @@ permissions fail with `403 Resource not accessible by integration`. Pages requir
 
 ## Gotchas
 
-- `dist/` and `node_modules/` are git-ignored; the published package ships `dist` only.
+- `dist/` and `node_modules/` are git-ignored; the published package ships `dist/` and `bin/`.
+- `bin/busterxd.js` is committed on purpose. npm deletes a `bin` entry whose target does not
+  exist when package.json is read, and `dist/cli.js` is git-ignored, so pointing `bin` at
+  `dist/cli.js` makes the published package install without any executable.
+- A version number that was ever unpublished cannot be reused on the registry; bump instead.
 - Credentials live at `~/.busterxd/credentials.json`, never in the repo. Environment
   variables override the file.
 - Env precedence for GitHub tokens: `BUSTERXD_GITHUB_TOKEN` -> `GITHUB_TOKEN` -> `GH_TOKEN`.
