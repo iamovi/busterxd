@@ -56,6 +56,9 @@ mkdir demo && echo '<h1>hello</h1>' > demo/index.html
 busterxd deploy demo my-first-site
 ```
 
+If someone already owns that name on `pages.dev`, Cloudflare appends a suffix, for example
+`my-first-site-8as.pages.dev`. The URL printed at the end is always the real one.
+
 6. Open it:
 
 ```sh
@@ -79,6 +82,8 @@ busterxd deploy ./dist my-site --provider github
 
 This creates the public repository `my-site`, commits your files, and enables Pages. The first build takes about a minute.
 
+Every deploy replaces the whole repository tree, so a file you delete locally disappears from the site. Point this provider only at a repository you are happy to overwrite.
+
 ## Commands
 
 ```sh
@@ -95,6 +100,9 @@ busterxd teardown my-site --yes  # delete the site
 busterxd whoami                  # configured providers
 busterxd logout [--provider]     # remove credentials
 ```
+
+> **`teardown` deletes things.** With the default provider it deletes the Pages project. With
+> `--provider github` it deletes the **entire repository**, because that repository is the site.
 
 Every command accepts `-p, --provider pages|github`. The default is `pages`, or `BUSTERXD_PROVIDER` if set.
 
@@ -167,6 +175,10 @@ Stored in `~/.busterxd/credentials.json`, mode `0600`. Override with:
 Environment variables win over the file, so CI needs no login.
 
 ## FAQ
+
+**Do I need a Cloudflare account and a token?** Yes. The site is created inside your own account, so publishing needs a credential that proves the account is yours. Setup takes about a minute and happens once; after that `deploy` needs nothing but the folder. There is no anonymous mode, because that would mean every site lived in an account owned by this project, which needs a server and abuse handling.
+
+**Can I publish from CI without logging in?** Yes. Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (or a GitHub token) in the environment and run `busterxd deploy ./dist`. Environment variables win over the saved file, so no `busterxd login` is needed.
 
 **Can I use my own domain?** Yes on Cloudflare Pages, from the dashboard or with the Pages API. `busterxd` does not need to own a domain, which is why it can be free.
 
