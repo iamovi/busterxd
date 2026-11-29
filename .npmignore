@@ -1,0 +1,27 @@
+# source, tests, and tooling config — only dist/ ships
+src/
+test/
+*.test.ts
+tsconfig.json
+
+# CI and editor files
+.github/
+.vscode/
+.idea/
+.editorconfig
+*.code-workspace
+
+# dependencies and local artifacts
+node_modules/
+coverage/
+*.log
+*.tgz
+.DS_Store
+Thumbs.db
+
+# local credentials and env — never publish these
+.env
+.env.*
+!.env.example
+.busterxd/
+credentials.json
