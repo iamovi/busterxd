@@ -132,10 +132,12 @@ permissions fail with `403 Resource not accessible by integration`. Pages requir
 ## Gotchas
 
 - `dist/` and `node_modules/` are git-ignored; the published package ships `dist/` and `bin/`.
-- `bin/busterxd.js` is committed on purpose. npm deletes a `bin` entry whose target does not
-  exist when package.json is read, and `dist/cli.js` is git-ignored, so pointing `bin` at
-  `dist/cli.js` makes the published package install without any executable.
-- A version number that was ever unpublished cannot be reused on the registry; bump instead.
+- `bin/busterxd.js` is committed on purpose. Pointing `bin` straight at `dist/cli.js` makes npm
+  warn `No bin file found` on a fresh clone, because `dist/` is git-ignored.
+- npm's publish warning `"script name X was invalid and removed"` is cosmetic: it reports path
+  normalization (`./bin/busterxd.js` -> `bin/busterxd.js`). The packed package.json keeps `bin`.
+- Version numbers that were unpublished stay burned on the registry forever. `busterxd`
+  1.0.0 and 1.0.1 are spent by a prior owner, so the first real release is 1.0.2.
 - Credentials live at `~/.busterxd/credentials.json`, never in the repo. Environment
   variables override the file.
 - Env precedence for GitHub tokens: `BUSTERXD_GITHUB_TOKEN` -> `GITHUB_TOKEN` -> `GH_TOKEN`.
