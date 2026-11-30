@@ -194,6 +194,9 @@ program
       console.log(`  files    ${result.files} (${formatBytes(result.bytes)})`);
       console.log(`  upload   ${result.uploaded} new, ${result.cached} cached`);
       console.log(`  ${result.dryRun ? "would be" : "url     "} ${result.url}`);
+      if (result.subdomain && result.subdomain !== `${site}.pages.dev`) {
+        console.log(`  note     ${site}.pages.dev is taken, this site is live at ${result.url}`);
+      }
       if (result.dryRun) console.log("\n  dry run: nothing was published\n");
       else if (name === "github") console.log("  note     GitHub Pages takes about a minute to build\n");
       else console.log("");

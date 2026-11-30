@@ -192,3 +192,32 @@ test("pages: refuses account scoped calls until an account id is known", async (
 
   await assert.rejects(() => new PagesClient("tok", undefined, API).listProjects(), /Missing Cloudflare account ID/);
 });
+
+test("pages: reports the subdomain Cloudflare assigned when the name is taken", async (t) => {
+  const root = await site();
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  installFetch(t, (call) => {
+    if (call.method === "GET" && call.url.endsWith("/pages/projects/corte")) return json({}, 404);
+    if (call.method === "POST" && call.url.endsWith("/pages/projects")) {
+      return json({ name: "corte", subdomain: "corte-2f9.pages.dev" });
+    }
+    if (call.url.endsWith("/upload-token")) return json({ jwt: "jwt-1" });
+    if (call.url.endsWith("/pages/assets/check-missing")) return json([]);
+    if (call.url.endsWith("/pages/assets/upsert-hashes")) return json({});
+    if (call.method === "POST" && call.url.endsWith("/deployments")) {
+      return json({ id: "dep-9", url: "https://0a1b2c3d.corte-2f9.pages.dev", environment: "production" });
+    }
+    return undefined;
+  });
+
+  const result = await new PagesProvider("api-token", "acc", API).publish({
+    dir: root,
+    site: "corte",
+    branch: "main",
+    dryRun: false,
+  });
+
+  assert.equal(result.url, "https://corte-2f9.pages.dev");
+  assert.equal(result.subdomain, "corte-2f9.pages.dev");
+});

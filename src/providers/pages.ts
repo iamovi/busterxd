@@ -40,6 +40,7 @@ interface Project {
   name: string;
   productionBranch: string;
   url: string | null;
+  subdomain: string | null;
   canonicalDeployment: { id: string; url: string } | null;
 }
 
@@ -64,6 +65,7 @@ function toProject(raw: RawProject): Project {
     name: raw.name,
     productionBranch: raw.production_branch ?? "main",
     url: raw.subdomain ? `https://${raw.subdomain}` : null,
+    subdomain: raw.subdomain ?? null,
     canonicalDeployment: raw.canonical_deployment
       ? { id: raw.canonical_deployment.id, url: raw.canonical_deployment.url }
       : null,
@@ -245,7 +247,8 @@ export class PagesProvider implements Provider {
     input.onEvent?.({ type: "scan", files: files.length, bytes });
 
     const existing = await this.client.getProject(input.site);
-    const url = existing?.url ?? `https://${input.site}.pages.dev`;
+    const guessed = `https://${input.site}.pages.dev`;
+    const url = existing?.url ?? guessed;
     const hashes = files.map((file) => file.hash);
 
     if (input.dryRun) {
@@ -258,10 +261,11 @@ export class PagesProvider implements Provider {
         uploaded: missing.length,
         cached: files.length - missing.length,
         dryRun: true,
+        subdomain: existing?.subdomain ?? null,
       };
     }
 
-    await this.client.ensureProject(input.site);
+    const project = await this.client.ensureProject(input.site);
     const jwt = await this.client.uploadToken(input.site);
     const missing = new Set(await this.client.checkMissing(jwt, hashes));
     const pending = files.filter((file) => missing.has(file.hash));
@@ -291,10 +295,11 @@ export class PagesProvider implements Provider {
     });
     input.onEvent?.({ type: "deploy", url: deployment.url });
 
-    const productionUrl = input.branch === (existing?.productionBranch ?? "main") ? (existing?.url ?? url) : deployment.url;
+    const productionUrl = input.branch === project.productionBranch ? (project.url ?? guessed) : deployment.url;
 
     return {
       url: productionUrl,
+      subdomain: project.subdomain,
       deploymentId: deployment.id,
       files: files.length,
       bytes,

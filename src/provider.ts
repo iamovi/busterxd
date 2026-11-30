@@ -18,6 +18,8 @@ export interface PublishInput {
 
 export interface PublishResult {
   url: string;
+  /** Host assigned by the provider; differs from the site name when that name is taken. */
+  subdomain?: string | null;
   deploymentId: string;
   files: number;
   bytes: number;
