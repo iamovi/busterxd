@@ -29,8 +29,7 @@
     "publish",
     "cli",
     "cloudflare-pages",
-    "github-pages",
-    "surge"
+    "github-pages"
   ],
   "license": "MIT",
   "author": "Hasan Ovi <hasanovi.human@gmail.com>",

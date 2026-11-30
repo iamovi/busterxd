@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commands · busterxd</title>
+<meta name="description" content="Complete busterxd CLI reference: deploy, login, whoami, logout, list, rollback, open, and teardown, with every flag and output format.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<meta property="og:title" content="Commands · busterxd">
+<meta property="og:description" content="Complete CLI reference with every command, flag, and output format.">
+<meta property="og:type" content="article">
+<script>
+  try {
+    var stored = localStorage.getItem("busterxd-theme");
+    document.documentElement.dataset.theme = stored || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  } catch (e) {}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark" aria-hidden="true">b</span>
+    <span class="brand-name">busterxd</span>
+    <span class="brand-suffix">docs</span>
+  </a>
+  <div class="topbar-actions">
+    <button class="search-trigger" id="search-trigger" type="button" aria-label="Search documentation">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span class="search-trigger-label">Search</span>
+      <kbd class="search-kbd">⌘K</kbd>
+    </button>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">
+      <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"/></svg>
+    </button>
+    <a class="icon-btn" href="https://github.com/iamovi/busterxd" aria-label="busterxd on GitHub" target="_blank" rel="noreferrer">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.2c-3.2.7-3.88-1.36-3.88-1.36-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.4-1.27.74-1.56-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+    </a>
+  </div>
+</header>
+
+<div class="shell">
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+  <aside class="sidebar" id="sidebar">
+    <nav class="sidebar-nav" id="sidebar-nav" aria-label="Documentation"></nav>
+    <div class="sidebar-foot">
+      <a href="https://www.npmjs.com/package/busterxd" target="_blank" rel="noreferrer">npm</a>
+      <span>·</span>
+      <a href="https://github.com/iamovi/busterxd" target="_blank" rel="noreferrer">GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/iamovi/busterxd/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT</a>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <article class="prose">
+      <h1>Commands</h1>
+      <p class="lead">busterxd has eight user-facing commands. Every command that talks to a provider accepts <code>-p, --provider pages|github</code>.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Command</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>deploy [dir] [site]</code></td><td>Publish a folder.</td></tr>
+            <tr><td><code>login</code></td><td>Save provider credentials.</td></tr>
+            <tr><td><code>whoami</code></td><td>Show the configured providers.</td></tr>
+            <tr><td><code>logout</code></td><td>Remove saved credentials.</td></tr>
+            <tr><td><code>list [site]</code></td><td>List sites, or the deployments of one site.</td></tr>
+            <tr><td><code>rollback &lt;site&gt; [deployment]</code></td><td>Roll a site back to an earlier deployment.</td></tr>
+            <tr><td><code>open &lt;site&gt;</code></td><td>Open a published site in the browser.</td></tr>
+            <tr><td><code>teardown &lt;site&gt;</code></td><td>Delete a site and everything published to it.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="global">Global options</h2>
+      <pre><code class="language-sh">busterxd --help
+busterxd --version</code></pre>
+      <p>The default provider is <code>pages</code>, or the value of <code>BUSTERXD_PROVIDER</code> if set. An explicit <code>--provider</code> wins over both. Options belong to the command, so write <code>busterxd deploy -p github</code>, not <code>busterxd -p github deploy</code>.</p>
+
+      <h2 id="deploy">deploy</h2>
+      <pre><code class="language-sh">busterxd deploy [dir] [site] [options]</code></pre>
+      <p>Publishes a folder and prints the live URL. The folder is scanned for files, hashed, and uploaded; then a deployment is created from a manifest.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Argument</th><th>Default</th><th>Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>dir</code></td><td><code>.</code></td><td>Must be a directory. Resolved to an absolute path.</td></tr>
+            <tr><td><code>site</code></td><td>inferred</td><td><code>package.json</code> name, then the folder name. Lowercased, non-alphanumerics become hyphens, at most 58 characters.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Flag</th><th>Effect</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>-p, --provider &lt;provider&gt;</code></td><td><code>pages</code> or <code>github</code>.</td></tr>
+            <tr><td><code>--preview</code></td><td>Deploy to the <code>preview</code> branch instead of production.</td></tr>
+            <tr><td><code>-b, --branch &lt;branch&gt;</code></td><td>Deploy to a named branch. Overrides <code>--preview</code>.</td></tr>
+            <tr><td><code>-m, --message &lt;message&gt;</code></td><td>Deployment message, or commit message on GitHub.</td></tr>
+            <tr><td><code>--dry-run</code></td><td>Scan and count, publish nothing.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Examples:</p>
+      <pre><code class="language-sh">busterxd deploy
+busterxd deploy ./dist
+busterxd deploy ./dist my-site
+busterxd deploy ./dist --preview
+busterxd deploy ./dist -b staging -m "release candidate"
+busterxd deploy ./dist --dry-run
+busterxd deploy ./dist my-site --provider github</code></pre>
+      <p>Successful output:</p>
+      <pre><code class="language-console">  provider pages
+  site     my-site
+  branch   main
+  files    42 (1.8 MB)
+  upload   3 new, 39 cached
+  url      https://my-site.pages.dev</code></pre>
+      <p>A dry run replaces the URL label with <code>would be</code> and ends with <code>dry run: nothing was published</code>. The GitHub provider adds a note that Pages takes about a minute to build. If the requested Cloudflare subdomain is taken, a <code>note</code> line reports the real URL.</p>
+
+      <h2 id="login">login</h2>
+      <pre><code class="language-sh">busterxd login [options]</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Flag</th><th>Effect</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>-p, --provider &lt;provider&gt;</code></td><td>Which provider to log in to. Default <code>pages</code>.</td></tr>
+            <tr><td><code>--token &lt;token&gt;</code></td><td>API token. If omitted, you are prompted, except for GitHub where <code>GITHUB_TOKEN</code> is used.</td></tr>
+            <tr><td><code>--account &lt;id&gt;</code></td><td>Cloudflare account ID. Detected from the token when omitted.</td></tr>
+            <tr><td><code>--owner &lt;login&gt;</code></td><td>GitHub user or organization.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>For Cloudflare, login resolves the account, counts existing projects, and writes the credentials. For GitHub, it resolves the account and saves the owner. The file is written with mode <code>0600</code>.</p>
+      <pre><code class="language-sh">busterxd login --token &lt;token&gt;
+busterxd login --token &lt;token&gt; --account &lt;id&gt;
+busterxd login --provider github --token &lt;token&gt; --owner my-org</code></pre>
+
+      <h2 id="whoami">whoami</h2>
+      <pre><code class="language-sh">busterxd whoami</code></pre>
+      <p>Prints one line per configured provider, with the token masked, the account or owner, and whether the credentials came from the environment or the file:</p>
+      <pre><code class="language-console">pages    abc123…7890  account 1a2b3c  /home/you/.busterxd/credentials.json
+github   ghp_ab…cdef  you         environment</code></pre>
+      <p>It fails if neither provider is configured.</p>
+
+      <h2 id="logout">logout</h2>
+      <pre><code class="language-sh">busterxd logout [-p &lt;provider&gt;]</code></pre>
+      <p>Without a provider, deletes the credentials file. With <code>--provider</code>, removes only that provider and keeps the other. If no providers remain, the file is deleted.</p>
+
+      <h2 id="list">list</h2>
+      <pre><code class="language-sh">busterxd list [site]</code></pre>
+      <p>Without a site, prints every site and its URL. With a site, prints up to 25 deployments, newest first:</p>
+      <pre><code class="language-console">1a2b3c4d  production 2026-01-14T09:21:00Z  https://my-site.pages.dev</code></pre>
+      <p>Columns are the first eight characters of the deployment ID, the environment, the creation time, and the deployment URL. On GitHub, the ID is the commit SHA and every deployment is production.</p>
+
+      <h2 id="rollback">rollback</h2>
+      <pre><code class="language-sh">busterxd rollback &lt;site&gt; [deployment]</code></pre>
+      <p>Without a deployment, rolls back to the previous one. With an ID, uses that deployment; a unique prefix is enough.</p>
+      <ul>
+        <li><strong>Pages:</strong> calls the deployment rollback endpoint and prints the resulting URL.</li>
+        <li><strong>GitHub:</strong> moves <code>main</code> to the previous commit, or the commit you name, and prints the Pages URL.</li>
+      </ul>
+      <pre><code class="language-console">Rolled back my-site → https://my-site.pages.dev</code></pre>
+
+      <h2 id="open">open</h2>
+      <pre><code class="language-sh">busterxd open &lt;site&gt;</code></pre>
+      <p>Looks up the published URL, prints it, and opens it in the default browser with <code>open</code> on macOS, <code>start</code> on Windows, or <code>xdg-open</code> on Linux. If no browser can be launched, the URL is still printed.</p>
+
+      <h2 id="teardown">teardown</h2>
+      <pre><code class="language-sh">busterxd teardown &lt;site&gt; --yes</code></pre>
+      <div class="callout danger">
+        <p class="callout-title">This deletes data</p>
+        <p>Pages deletes the project and every deployment. GitHub deletes the entire repository, because the repository is the site. The command refuses to run without <code>--yes</code>.</p>
+      </div>
+
+      <h2 id="exit-codes">Exit codes and errors</h2>
+      <p>Commands exit with <code>0</code> on success and <code>1</code> on failure. Errors are written to stderr and start with <code>error:</code>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Error shape</th><th>Cause</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>error: &lt;message&gt;</code></td><td>Usage error, missing credentials, or a refused operation.</td></tr>
+            <tr><td><code>error: &lt;message&gt; [HTTP &lt;status&gt;]</code></td><td>A provider API call returned an error.</td></tr>
+            <tr><td><code>error: network error: &lt;cause&gt;. Check the connection and retry.</code></td><td>Retries were exhausted before a request reached the server.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Deploys that fail partway through leave the previous deployment serving traffic. Nothing is deleted until the final deployment call succeeds.</p>
+
+      <h2 id="internal">Internal command</h2>
+      <p><code>__update-check</code> is hidden and spawned in the background by the update notice. Do not call it directly.</p>
+    </article>
+
+    <nav class="pager" id="pager" aria-label="Previous and next pages"></nav>
+    <footer class="page-foot">
+      <p>busterxd — publish a folder of static files in one command.</p>
+      <p><a href="https://github.com/iamovi/busterxd" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://www.npmjs.com/package/busterxd" target="_blank" rel="noreferrer">npm</a> · MIT</p>
+    </footer>
+  </main>
+
+  <aside class="toc" id="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ul class="toc-list" id="toc-list"></ul>
+  </aside>
+</div>
+
+<div class="search-modal" id="search-modal" hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs">
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="search-results" id="search-results"></ul>
+    <p class="search-hint">Use ↑ ↓ to move, Enter to open.</p>
+  </div>
+</div>
+
+<script src="assets/docs.js" defer></script>
+</body>
+</html>

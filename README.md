@@ -10,9 +10,11 @@ busterxd deploy ./dist
 
 That prints a live URL such as `https://my-site.pages.dev`. No config file, no build step, no server, no domain, no credit card.
 
+Full documentation lives at **[iamovi.github.io/busterxd](https://iamovi.github.io/busterxd/)**.
+
 ## Why
 
-surge.sh is a good workflow, but it owns `surge.sh` and charges $30/month for redirects and password protection. `busterxd` gives you the same one-command publish on top of free tiers you can actually get without a payment method:
+Publishing a static folder should be one command and cost nothing. `busterxd` runs on free tiers you can actually get without a payment method:
 
 | Provider | URL | Cost | Notes |
 | --- | --- | --- | --- |

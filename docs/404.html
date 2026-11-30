@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · busterxd</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>
+  (function () {
+    var segments = location.pathname.split("/").filter(Boolean);
+    var root = segments[0] === "busterxd" ? "/busterxd/" : "/";
+    var base = document.createElement("base");
+    base.href = root;
+    document.head.appendChild(base);
+  })();
+  try {
+    var stored = localStorage.getItem("busterxd-theme");
+    document.documentElement.dataset.theme = stored || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <span class="brand-mark" aria-hidden="true">b</span>
+    <span class="brand-name">busterxd</span>
+    <span class="brand-suffix">docs</span>
+  </a>
+  <div class="topbar-actions">
+    <a class="icon-btn" href="https://github.com/iamovi/busterxd" aria-label="busterxd on GitHub" target="_blank" rel="noreferrer">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.2c-3.2.7-3.88-1.36-3.88-1.36-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.4-1.27.74-1.56-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+    </a>
+  </div>
+</header>
+
+<main class="main" style="max-width:760px;margin:0 auto;padding:72px 24px 96px;">
+  <article class="prose">
+    <p class="eyebrow">404</p>
+    <h1>Page not found</h1>
+    <p class="lead">That URL does not match a page in these docs. It may have moved, or the link may be wrong.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="index.html">Back to the docs</a>
+      <a class="btn" href="commands.html">Command reference</a>
+      <a class="btn" href="https://github.com/iamovi/busterxd/issues" target="_blank" rel="noreferrer">Report a broken link</a>
+    </div>
+    <h2>Popular pages</h2>
+    <ul>
+      <li><a href="getting-started.html">Getting started</a></li>
+      <li><a href="cloudflare-pages.html">Cloudflare Pages</a></li>
+      <li><a href="github-pages.html">GitHub Pages</a></li>
+      <li><a href="configuration.html">Configuration</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    </ul>
+  </article>
+</main>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works · busterxd</title>
+<meta name="description" content="The internals of busterxd: folder scanning, the Cloudflare Pages asset pipeline and asset key, the GitHub Git Data API flow, retries, and the update check.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<meta property="og:title" content="How it works · busterxd">
+<meta property="og:description" content="Folder scanning, the Pages asset pipeline, the Git Data API flow, retries, and the update check.">
+<meta property="og:type" content="article">
+<script>
+  try {
+    var stored = localStorage.getItem("busterxd-theme");
+    document.documentElement.dataset.theme = stored || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  } catch (e) {}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark" aria-hidden="true">b</span>
+    <span class="brand-name">busterxd</span>
+    <span class="brand-suffix">docs</span>
+  </a>
+  <div class="topbar-actions">
+    <button class="search-trigger" id="search-trigger" type="button" aria-label="Search documentation">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span class="search-trigger-label">Search</span>
+      <kbd class="search-kbd">⌘K</kbd>
+    </button>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">
+      <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"/></svg>
+    </button>
+    <a class="icon-btn" href="https://github.com/iamovi/busterxd" aria-label="busterxd on GitHub" target="_blank" rel="noreferrer">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.2c-3.2.7-3.88-1.36-3.88-1.36-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.4-1.27.74-1.56-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+    </a>
+  </div>
+</header>
+
+<div class="shell">
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+  <aside class="sidebar" id="sidebar">
+    <nav class="sidebar-nav" id="sidebar-nav" aria-label="Documentation"></nav>
+    <div class="sidebar-foot">
+      <a href="https://www.npmjs.com/package/busterxd" target="_blank" rel="noreferrer">npm</a>
+      <span>·</span>
+      <a href="https://github.com/iamovi/busterxd" target="_blank" rel="noreferrer">GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/iamovi/busterxd/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT</a>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <article class="prose">
+      <h1>How it works</h1>
+      <p class="lead">busterxd is a thin client over two hosting APIs. Everything interesting happens in three places: scanning the folder, turning that scan into provider calls, and keeping the command fast and safe when the network is not.</p>
+
+      <h2 id="shape">Shape of the tool</h2>
+      <pre><code class="language-text">busterxd deploy ./dist my-site
+        │
+        ├─ scan ──────► paths, sizes, BLAKE3 keys, content types
+        │
+        ├─ provider ──► pages  ──► Cloudflare API
+        │               github ──► GitHub API
+        │
+        └─ print ─────► provider, site, branch, files, upload, url</code></pre>
+      <p>The CLI owns argument parsing, output, and provider selection. A <code>Provider</code> interface defines <code>publish</code>, <code>listSites</code>, <code>listDeployments</code>, <code>siteUrl</code>, <code>rollback</code>, and <code>teardown</code>. Each provider implements those methods and nothing else needs to know which one is active. Adding a provider means implementing the interface and registering it in the CLI.</p>
+
+      <h2 id="scan">Scanning a folder</h2>
+      <p>The walk is depth-first and applies ignore rules to every entry:</p>
+      <ul>
+        <li>Directories are skipped when hidden or ignored, so their contents are never read.</li>
+        <li>Files are read into memory, hashed, and given a content type from their extension.</li>
+        <li>The result is sorted by path, which keeps the manifest stable between runs.</li>
+      </ul>
+      <p>Each file records its relative path, byte size, hash, and content type. The hash is the asset key described below. The content type is only a hint for the provider; unknown extensions fall back to <code>application/octet-stream</code>.</p>
+
+      <h2 id="pages-pipeline">Cloudflare Pages pipeline</h2>
+      <ol class="steps">
+        <li>
+          <h3 id="pages-project">Find or create the project</h3>
+          <p><code>GET /accounts/:id/pages/projects/:name</code>. A <code>404</code> triggers <code>POST /accounts/:id/pages/projects</code> with the name and a production branch of <code>main</code>. A <code>409</code> means the project already exists, so the existing one is fetched instead.</p>
+        </li>
+        <li>
+          <h3 id="pages-token">Request an upload token</h3>
+          <p><code>GET .../projects/:name/upload-token</code> returns a short-lived JWT. The asset endpoints authenticate with this JWT, not with the account API token.</p>
+        </li>
+        <li>
+          <h3 id="pages-missing">Ask what is missing</h3>
+          <p><code>POST /pages/assets/check-missing</code> receives every hash and returns the subset the edge does not have. This is the dedupe step: an unchanged site returns an empty list.</p>
+        </li>
+        <li>
+          <h3 id="pages-upload">Upload only the missing files</h3>
+          <p><code>POST /pages/assets/upload</code> receives base64 values keyed by hash. Files are batched by size, up to 40 files or 12 MiB per request, with three batches in flight. Progress is written to stderr as <code>upload done/total</code> when it is a terminal.</p>
+        </li>
+        <li>
+          <h3 id="pages-hashes">Record the hashes</h3>
+          <p><code>POST /pages/assets/upsert-hashes</code> registers every hash in the deployment, including files that were already present.</p>
+        </li>
+        <li>
+          <h3 id="pages-deploy">Create the deployment</h3>
+          <p><code>POST .../deployments</code> sends <code>multipart/form-data</code> with a manifest, the branch, and an optional commit message. The manifest maps <code>/path</code> to a 32-character hash. This final call is what flips traffic.</p>
+        </li>
+      </ol>
+      <p>For a production-branch deploy the reported URL is the project's stable subdomain. For any other branch it is the deployment's own URL, which is an immutable alias.</p>
+
+      <h2 id="asset-key">The asset key</h2>
+      <p>Cloudflare deduplicates assets by a key derived exactly as Wrangler derives it:</p>
+      <pre><code class="language-text">blake3(base64(fileContents) + extensionWithoutDot).hex.slice(0, 32)</code></pre>
+      <p>It is not a plain sha256 of the file. The base64 encoding and the extension are part of the input, and only the first 32 hex characters are kept. <code>assetHash()</code> is the single source of truth for this in the codebase.</p>
+      <div class="callout danger">
+        <p class="callout-title">A wrong key fails silently</p>
+        <p><code>/pages/assets/upload</code> accepts a different digest and reports <code>successful_key_count: 1</code>, but the asset is never stored. The deployment then serves HTTP 500 with an empty body. If a deploy reports success and the URL 500s, suspect the key derivation before anything else.</p>
+      </div>
+
+      <h2 id="github-pipeline">GitHub pipeline</h2>
+      <p>The GitHub provider uses the Git Data API and writes one commit per deploy:</p>
+      <ol class="steps">
+        <li>
+          <h3 id="github-repo">Ensure the repository</h3>
+          <p><code>GET /repos/:owner/:name</code>. If it is missing, <code>POST /user/repos</code> creates a public repository with the <code>busterxd</code> topic. A <code>422</code> is treated as "already exists".</p>
+        </li>
+        <li>
+          <h3 id="github-blobs">Create blobs</h3>
+          <p>One blob per unique file, base64 encoded, up to eight concurrent requests. Identical files share a hash and are uploaded once.</p>
+        </li>
+        <li>
+          <h3 id="github-tree">Build one tree</h3>
+          <p><code>POST /git/trees</code> with every path. No <code>base_tree</code> is supplied, so the tree is a full snapshot rather than a patch. This is intentional, and it is why deleted files disappear.</p>
+        </li>
+        <li>
+          <h3 id="github-commit">Commit and move the branch</h3>
+          <p><code>POST /git/commits</code> with the tree and the current head as the parent, then <code>PATCH /git/refs/heads/main</code>. A first deploy creates the ref instead.</p>
+        </li>
+        <li>
+          <h3 id="github-pages">Enable Pages</h3>
+          <p><code>POST /repos/:owner/:name/pages</code> with <code>source: { branch: "main", path: "/" }</code>, or <code>PUT</code> when Pages is already enabled. GitHub builds the site asynchronously.</p>
+        </li>
+      </ol>
+      <p>Rollback moves <code>main</code> to an earlier commit. <code>list</code> finds sites through the repository search API, filtered to the <code>busterxd</code> topic.</p>
+
+      <h2 id="retries">Network retries</h2>
+      <p>A request that throws before a response is retried twice, for three attempts total, with a short linear backoff starting at 300 ms. That covers a dropped connection, a proxy that resets TLS, or flaky wifi.</p>
+      <ul>
+        <li><strong>HTTP errors are not retried.</strong> A <code>403</code> or <code>404</code> is reported as-is.</li>
+        <li><strong>Deletes are never retried.</strong> Deleting a project or a repository passes <code>retry: false</code>, so a delete is never sent twice.</li>
+        <li><strong>Uploads are safe to repeat.</strong> Assets and blobs are keyed by content, so a retry overwrites nothing.</li>
+      </ul>
+      <p>When retries run out, the cause is unwrapped into a readable message:</p>
+      <pre><code class="language-console">error: network error: read ECONNRESET (ECONNRESET). Check the connection and retry.</code></pre>
+
+      <h2 id="update-check">The update check</h2>
+      <p>The CLI must never wait on the registry, so the check is split in two:</p>
+      <ul>
+        <li>The foreground process reads <code>update.json</code> synchronously. If the cache is fresh, it prints at most one line and exits.</li>
+        <li>If the cache is stale, it spawns a detached <code>__update-check</code> child and returns immediately. The child fetches the registry with a 1.5-second timeout and rewrites the cache.</li>
+        <li>The child refuses to spawn another child, so the check cannot recurse.</li>
+        <li>Failures are cached too, so an offline machine is not retried on every command.</li>
+      </ul>
+      <p>The check is skipped when stderr is not a terminal, when <code>CI</code> is set, or when <code>BUSTERXD_NO_UPDATE_CHECK=1</code>.</p>
+
+      <h2 id="safety">Why a failed deploy is safe</h2>
+      <ul>
+        <li><strong>Pages:</strong> traffic only changes on the final deployment call. If scanning or uploading fails, the previous deployment keeps serving.</li>
+        <li><strong>GitHub:</strong> the branch only moves after the tree and commit exist. A failure before the ref update leaves the previous commit in place.</li>
+        <li><strong>No partial sites:</strong> a manifest is sent as one unit, so a deployment never references a missing asset.</li>
+      </ul>
+    </article>
+
+    <nav class="pager" id="pager" aria-label="Previous and next pages"></nav>
+    <footer class="page-foot">
+      <p>busterxd — publish a folder of static files in one command.</p>
+      <p><a href="https://github.com/iamovi/busterxd" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://www.npmjs.com/package/busterxd" target="_blank" rel="noreferrer">npm</a> · MIT</p>
+    </footer>
+  </main>
+
+  <aside class="toc" id="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ul class="toc-list" id="toc-list"></ul>
+  </aside>
+</div>
+
+<div class="search-modal" id="search-modal" hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs">
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="search-results" id="search-results"></ul>
+    <p class="search-hint">Use ↑ ↓ to move, Enter to open.</p>
+  </div>
+</div>
+
+<script src="assets/docs.js" defer></script>
+</body>
+</html>
