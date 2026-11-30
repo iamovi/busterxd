@@ -34,6 +34,16 @@ npx busterxd --help
 npx github:iamovi/busterxd --help
 ```
 
+## Updates
+
+`busterxd` asks the registry at most once a day and prints a single line when a newer version exists:
+
+```
+busterxd 1.2.1 is available (you have 1.2.0). Run npm i -g busterxd
+```
+
+The check is skipped when output is not a terminal, when `CI` is set, or when `BUSTERXD_NO_UPDATE_CHECK=1`. It never blocks a command and never fails one.
+
 ## Quickstart: Cloudflare Pages
 
 1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up). No payment method is needed for Pages.
@@ -172,6 +182,7 @@ Stored in `~/.busterxd/credentials.json`, mode `0600`. Override with:
 | `BUSTERXD_PROVIDER` | default provider |
 | `BUSTERXD_CONFIG_DIR` | config location |
 | `BUSTERXD_API_URL` / `BUSTERXD_GITHUB_API_URL` | API base URLs, for testing |
+| `BUSTERXD_NO_UPDATE_CHECK` | set to `1` to silence the update notice |
 
 Environment variables win over the file, so CI needs no login.
 

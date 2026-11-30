@@ -51,6 +51,7 @@ files, so skipping the clean ships dead modules in the tarball.
 | `src/providers/github.ts` | Git Data API blobs/tree/commit/ref plus Pages enablement |
 | `src/pool.ts` | bounded concurrency helper |
 | `src/open.ts` | open a URL in the browser |
+| `src/update.ts` | daily registry check, 24h cache in `update.json`, silent on failure |
 
 Adding a provider means implementing `Provider` in `src/provider.ts` and registering it in
 `src/cli.ts`. Nothing else should need to know which provider is active.

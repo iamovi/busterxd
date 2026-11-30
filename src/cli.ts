@@ -10,6 +10,7 @@ import { openInBrowser } from "./open.js";
 import { PROVIDERS, ProviderError, type Provider, type ProviderName, type PublishEvent } from "./provider.js";
 import { GithubProvider } from "./providers/github.js";
 import { PagesClient, PagesProvider } from "./providers/pages.js";
+import { checkForUpdate } from "./update.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
@@ -262,7 +263,20 @@ program
     if (!openInBrowser(url)) console.log("Could not open a browser; use the URL above.");
   });
 
-program.parseAsync().catch((error: unknown) => {
+const updateNoticeWanted = process.env.BUSTERXD_NO_UPDATE_CHECK !== "1" && !process.env.CI && process.stderr.isTTY;
+
+async function notifyUpdate(): Promise<void> {
+  if (!updateNoticeWanted) return;
+  const latest = await checkForUpdate({ current: version });
+  if (latest) {
+    process.stderr.write(`\nbusterxd ${latest} is available (you have ${version}). Run npm i -g busterxd\n`);
+  }
+}
+
+program
+  .parseAsync()
+  .then(() => notifyUpdate())
+  .catch((error: unknown) => {
   const message =
     error instanceof ProviderError
       ? `${error.message} [HTTP ${error.status}]`
