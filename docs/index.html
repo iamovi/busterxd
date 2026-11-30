@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>busterxd · Publish a folder. Get a URL.</title>
-<meta name="description" content="Publish a folder of static files to Cloudflare Pages or GitHub Pages in one command. No config file, no build step, no server, no card.">
+<meta name="description" content="Publish a folder of static files to Cloudflare Pages, GitHub Pages, or Netlify in one command. No config file, no build step, no server, no card.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
@@ -63,7 +63,7 @@
       <div class="hero">
         <p class="eyebrow">Static hosting, one command</p>
         <h1>Publish a folder. Get a URL.</h1>
-        <p class="lead">busterxd deploys a static directory to Cloudflare Pages or GitHub Pages in one command. No config file, no build step, no server, no card.</p>
+        <p class="lead">busterxd deploys a static directory to Cloudflare Pages, GitHub Pages, or Netlify in one command. No config file, no build step, no server, no card.</p>
         <pre><code class="language-sh">npm install -g busterxd
 busterxd login
 busterxd deploy ./dist</code></pre>
@@ -95,8 +95,8 @@ busterxd deploy ./dist</code></pre>
   url      https://my-site.pages.dev</code></pre>
       </div>
 
-      <h2 id="two-providers">Two ways to publish</h2>
-      <p>Both providers run on infrastructure you already get for free. Nothing is hosted by this project, and no payment method is involved.</p>
+      <h2 id="providers">Three ways to publish</h2>
+      <p>All three providers run on infrastructure you already get for free. Nothing is hosted by this project, and no payment method is involved.</p>
       <div class="cards">
         <a class="card" href="cloudflare-pages.html">
           <span class="card-tag">Default</span>
@@ -107,6 +107,11 @@ busterxd deploy ./dist</code></pre>
           <span class="card-tag">Alternate</span>
           <h3>GitHub Pages</h3>
           <p>Live at <code>&lt;user&gt;.github.io/&lt;site&gt;/</code>. Uses the token you already have. Path-based URLs, 1 GB per site, no previews.</p>
+        </a>
+        <a class="card" href="netlify.html">
+          <span class="card-tag">Alternate</span>
+          <h3>Netlify</h3>
+          <p>Live at <code>&lt;site&gt;.netlify.app</code>. SHA1 content-addressed uploads, draft deploys, one-call restore, 100 GB per month.</p>
         </a>
       </div>
 

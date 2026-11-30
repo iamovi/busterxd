@@ -61,15 +61,16 @@
   <main class="main" id="main">
     <article class="prose">
       <h1>How it works</h1>
-      <p class="lead">busterxd is a thin client over two hosting APIs. Everything interesting happens in three places: scanning the folder, turning that scan into provider calls, and keeping the command fast and safe when the network is not.</p>
+      <p class="lead">busterxd is a thin client over three hosting APIs. Everything interesting happens in three places: scanning the folder, turning that scan into provider calls, and keeping the command fast and safe when the network is not.</p>
 
       <h2 id="shape">Shape of the tool</h2>
       <pre><code class="language-text">busterxd deploy ./dist my-site
         │
-        ├─ scan ──────► paths, sizes, BLAKE3 keys, content types
+        ├─ scan ──────► paths, sizes, hashes, content types
         │
-        ├─ provider ──► pages  ──► Cloudflare API
-        │               github ──► GitHub API
+        ├─ provider ──► pages   ──► Cloudflare API
+        │               github  ──► GitHub API
+        │               netlify ──► Netlify API
         │
         └─ print ─────► provider, site, branch, files, upload, url</code></pre>
       <p>The CLI owns argument parsing, output, and provider selection. A <code>Provider</code> interface defines <code>publish</code>, <code>listSites</code>, <code>listDeployments</code>, <code>siteUrl</code>, <code>rollback</code>, and <code>teardown</code>. Each provider implements those methods and nothing else needs to know which one is active. Adding a provider means implementing the interface and registering it in the CLI.</p>
@@ -81,7 +82,7 @@
         <li>Files are read into memory, hashed, and given a content type from their extension.</li>
         <li>The result is sorted by path, which keeps the manifest stable between runs.</li>
       </ul>
-      <p>Each file records its relative path, byte size, hash, and content type. The hash is the asset key described below. The content type is only a hint for the provider; unknown extensions fall back to <code>application/octet-stream</code>.</p>
+      <p>Each file records its relative path, byte size, hash, and content type. The hash depends on the provider: the Pages asset key described below, or SHA1 for Netlify. The content type is only a hint for the provider; unknown extensions fall back to <code>application/octet-stream</code>.</p>
 
       <h2 id="pages-pipeline">Cloudflare Pages pipeline</h2>
       <ol class="steps">
@@ -147,12 +148,38 @@
       </ol>
       <p>Rollback moves <code>main</code> to an earlier commit. <code>list</code> finds sites through the repository search API, filtered to the <code>busterxd</code> topic.</p>
 
+      <h2 id="netlify-pipeline">Netlify pipeline</h2>
+      <p>The Netlify provider uses the deploy API with a SHA1 manifest:</p>
+      <ol class="steps">
+        <li>
+          <h3 id="netlify-site">Find or create the site</h3>
+          <p><code>GET /sites?name=:name</code> looks for an exact match. If it is missing, <code>POST /sites</code> with <code>{ name }</code> creates it. Netlify rejects a name that is already taken instead of assigning a suffix.</p>
+        </li>
+        <li>
+          <h3 id="netlify-deploy">Create the deploy</h3>
+          <p><code>POST /sites/:id/deploys</code> sends <code>{ files, draft, branch }</code>. <code>files</code> maps each path, without a leading slash, to the SHA1 of its contents. The response includes a <code>required</code> array of the digests Netlify does not have.</p>
+        </li>
+        <li>
+          <h3 id="netlify-upload">Upload the missing files</h3>
+          <p>Each required file is sent to <code>PUT /deploys/:id/files/:path</code> as <code>application/octet-stream</code>, up to eight concurrent requests. Paths are URL-encoded per segment.</p>
+        </li>
+        <li>
+          <h3 id="netlify-ready">Wait for the deploy</h3>
+          <p><code>GET /deploys/:id</code> is polled once a second until the state is <code>ready</code>. A state of <code>error</code> fails with Netlify's message, and the wait is capped at two minutes.</p>
+        </li>
+        <li>
+          <h3 id="netlify-url">Report the URL</h3>
+          <p>A production deploy reports the site's <code>ssl_url</code>. A draft deploy reports the deployment's own URL, which is scoped to that deploy.</p>
+        </li>
+      </ol>
+      <p>Rollback calls <code>POST /sites/:id/deploys/:deploy/restore</code> for the newest earlier production deploy, or the one you name. <code>list</code> reads <code>GET /sites</code> and <code>GET /sites/:id/deploys</code>.</p>
+
       <h2 id="retries">Network retries</h2>
       <p>A request that throws before a response is retried twice, for three attempts total, with a short linear backoff starting at 300 ms. That covers a dropped connection, a proxy that resets TLS, or flaky wifi.</p>
       <ul>
         <li><strong>HTTP errors are not retried.</strong> A <code>403</code> or <code>404</code> is reported as-is.</li>
-        <li><strong>Deletes are never retried.</strong> Deleting a project or a repository passes <code>retry: false</code>, so a delete is never sent twice.</li>
-        <li><strong>Uploads are safe to repeat.</strong> Assets and blobs are keyed by content, so a retry overwrites nothing.</li>
+        <li><strong>Deletes are never retried.</strong> Deleting a site, project, or repository passes <code>retry: false</code>, so a delete is never sent twice.</li>
+        <li><strong>Uploads are safe to repeat.</strong> Assets, blobs, and Netlify files are keyed by content, so a retry overwrites nothing.</li>
       </ul>
       <p>When retries run out, the cause is unwrapped into a readable message:</p>
       <pre><code class="language-console">error: network error: read ECONNRESET (ECONNRESET). Check the connection and retry.</code></pre>

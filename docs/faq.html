@@ -65,13 +65,14 @@
 
       <h2 id="accounts">Accounts and credentials</h2>
 
-      <h3 id="faq-account-needed">Do I need a Cloudflare account and a token?</h3>
-      <p>Yes. The site is created inside your own account, so publishing needs a credential that proves the account is yours. Setup takes about a minute and happens once; after that <code>deploy</code> needs nothing but the folder.</p>
+      <h3 id="faq-account-needed">Do I need an account and a token?</h3>
+      <p>Yes. The site is created inside your own Cloudflare, GitHub, or Netlify account, so publishing needs a credential that proves the account is yours. Setup takes about a minute and happens once; after that <code>deploy</code> needs nothing but the folder.</p>
       <p>There is no anonymous mode. Anonymous publishing would mean every site lived in an account owned by this project, which needs a server and abuse handling. That is a different product.</p>
 
       <h3 id="faq-ci">Can I publish from CI without logging in?</h3>
-      <p>Yes. Set <code>CLOUDFLARE_API_TOKEN</code> for Cloudflare, or a GitHub token in <code>BUSTERXD_GITHUB_TOKEN</code>, <code>GITHUB_TOKEN</code>, or <code>GH_TOKEN</code>. Environment variables win over the saved file, so no <code>busterxd login</code> is needed.</p>
-      <pre><code class="language-sh">CLOUDFLARE_API_TOKEN=… busterxd deploy ./dist my-site</code></pre>
+      <p>Yes. Set <code>CLOUDFLARE_API_TOKEN</code> for Cloudflare, a GitHub token in <code>BUSTERXD_GITHUB_TOKEN</code>, <code>GITHUB_TOKEN</code>, or <code>GH_TOKEN</code>, or <code>NETLIFY_AUTH_TOKEN</code> / <code>BUSTERXD_NETLIFY_TOKEN</code> for Netlify. Environment variables win over the saved file, so no <code>busterxd login</code> is needed.</p>
+      <pre><code class="language-sh">CLOUDFLARE_API_TOKEN=… busterxd deploy ./dist my-site
+NETLIFY_AUTH_TOKEN=… busterxd deploy ./dist my-site --provider netlify</code></pre>
 
       <h3 id="faq-multiple-accounts">The token can see several Cloudflare accounts. What now?</h3>
       <p>In an interactive shell, <code>login</code> lists the accounts and asks for one. In CI, pass <code>--account &lt;id&gt;</code> or set <code>CLOUDFLARE_ACCOUNT_ID</code>. Without either, the command fails rather than guessing.</p>
@@ -81,20 +82,23 @@
 
       <h2 id="hosting">Hosting</h2>
 
+      <h3 id="faq-which-provider">Which provider should I use?</h3>
+      <p>Cloudflare Pages is the default: unlimited bandwidth, the largest file count, and the simplest setup. Use GitHub Pages when the site should live in a GitHub repository and previews do not matter. Use Netlify when you already work in Netlify or want SHA1 content-addressed uploads with draft deploys.</p>
+
       <h3 id="faq-domain">Can I use my own domain?</h3>
-      <p>Yes on Cloudflare Pages. Add it in the project's <strong>Custom domains</strong> tab; the free plan allows up to 100 domains per project if you already own them. busterxd does not need to own a domain, which is what keeps it free.</p>
+      <p>Yes on all three. Add it in the provider dashboard: Cloudflare's <strong>Custom domains</strong> tab, GitHub's Pages settings, or Netlify's domain settings. busterxd does not manage domains and does not need one, which is what keeps it free.</p>
 
       <h3 id="faq-subdomain">Why not <code>*.busterxd.com</code>?</h3>
       <p>That would need a registered domain, wildcard DNS, and wildcard TLS. That is a paid hosting product, not a CLI. busterxd publishes to infrastructure you already have.</p>
 
       <h3 id="faq-password">Can I password-protect a site?</h3>
-      <p>Put the site behind Cloudflare Access, which is free for up to 50 users. busterxd does not add authentication itself, and static hosting has no built-in password layer.</p>
+      <p>On Cloudflare, put the site behind Cloudflare Access, which is free for up to 50 users. Netlify offers password protection on paid plans. GitHub Pages has no built-in password layer. busterxd does not add authentication itself.</p>
 
       <h3 id="faq-build">Does it build my site?</h3>
       <p>No. You build, busterxd publishes the output directory. That separation is the point: it works with any generator or none at all.</p>
 
       <h3 id="faq-name-taken">What happens if the site name is taken?</h3>
-      <p>On Cloudflare, subdomains are globally unique. If someone owns <code>my-site.pages.dev</code>, your project is still named <code>my-site</code>, but it gets a suffixed subdomain such as <code>my-site-8as.pages.dev</code>. busterxd prints a note and reports the real URL. Only a different name avoids the suffix.</p>
+      <p>On Cloudflare, subdomains are globally unique. If someone owns <code>my-site.pages.dev</code>, your project is still named <code>my-site</code>, but it gets a suffixed subdomain such as <code>my-site-8as.pages.dev</code>. busterxd prints a note and reports the real URL. On Netlify, site names are also globally unique, but creating a taken name fails instead of assigning a suffix. Only a different name avoids either outcome.</p>
 
       <h2 id="behavior">Behavior</h2>
 
@@ -102,7 +106,7 @@
       <p>No. The output is designed for humans: aligned labels, one deployment summary. For automation, read the printed URL or call the provider API directly. Exit codes are still meaningful: <code>0</code> for success, <code>1</code> for failure.</p>
 
       <h3 id="faq-delete">Does a deploy delete files?</h3>
-      <p>On Cloudflare, each deployment is a snapshot, so a path missing from the new manifest is not served by that deployment. Older deployments still exist and can be rolled back to. On GitHub, the tree is a full snapshot, so files removed locally are removed from the repository.</p>
+      <p>On Cloudflare, each deployment is a snapshot, so a path missing from the new manifest is not served by that deployment. Older deployments still exist and can be rolled back to. On Netlify, each deploy is also a snapshot, and earlier deploys can be restored. On GitHub, the tree is a full snapshot, so files removed locally are removed from the repository.</p>
 
       <h3 id="faq-org">Can I publish to a GitHub organization?</h3>
       <p>Yes. Pass <code>--owner &lt;org&gt;</code> to <code>login</code>, or set <code>GITHUB_OWNER</code>. The token must be allowed to create repositories in that organization.</p>
@@ -114,7 +118,7 @@
       <p>The notice only prints when stderr is a terminal, <code>CI</code> is unset, and <code>BUSTERXD_NO_UPDATE_CHECK</code> is not <code>1</code>. It is also skipped for 24 hours after a check, including a failed one. Run <code>busterxd --version</code> to see what you have.</p>
 
       <h3 id="faq-several-sites">Can one folder publish to several sites?</h3>
-      <p>Yes. Run <code>deploy</code> once per site name. On Cloudflare each name is a separate project with its own subdomain; on GitHub each name is a separate repository.</p>
+      <p>Yes. Run <code>deploy</code> once per site name. On Cloudflare each name is a separate project with its own subdomain; on GitHub each name is a separate repository; on Netlify each name is a separate site.</p>
     </article>
 
     <nav class="pager" id="pager" aria-label="Previous and next pages"></nav>

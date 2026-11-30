@@ -8,7 +8,8 @@ Guidance for anyone (human or agent) working in this repository.
 It targets free tiers only: no server, no object storage, no domain, no payment method.
 
 - Default provider: Cloudflare Pages -> `https://<subdomain>.pages.dev`
-- Alternate provider: GitHub Pages -> `https://<user>.github.io/<repo>`
+- Alternate providers: GitHub Pages -> `https://<user>.github.io/<repo>`,
+  Netlify -> `https://<site>.netlify.app`
 
 ## Commit identity
 
@@ -44,18 +45,20 @@ files, so skipping the clean ships dead modules in the tarball.
 | --- | --- |
 | `src/cli.ts` | commander wiring, output formatting, provider selection |
 | `src/config.ts` | `~/.busterxd/credentials.json` (0600), env overrides, legacy migration |
-| `src/files.ts` | directory walk, Pages asset hash, content types, `.busterxdignore` |
+| `src/files.ts` | directory walk, provider-supplied file hashing, content types, `.busterxdignore` |
 | `src/naming.ts` | site name from `package.json`, then folder name |
-| `src/provider.ts` | `Provider` interface, shared types, `ProviderError` |
+| `src/provider.ts` | `Provider` interface, `ProviderName`/`PROVIDERS`, shared types, `ProviderError` |
 | `src/providers/pages.ts` | Cloudflare Pages API client and publish flow |
 | `src/providers/github.ts` | Git Data API blobs/tree/commit/ref plus Pages enablement |
+| `src/providers/netlify.ts` | Netlify sites/deploys client, SHA1 manifest upload, restore |
 | `src/pool.ts` | bounded concurrency helper |
 | `src/open.ts` | open a URL in the browser |
 | `src/update.ts` | daily registry check, 24h cache in `update.json`, silent on failure |
 | `src/http.ts` | fetch wrapper: retries dropped connections, formats network errors |
 
-Adding a provider means implementing `Provider` in `src/provider.ts` and registering it in
-`src/cli.ts`. Nothing else should need to know which provider is active.
+Adding a provider means implementing `Provider` in `src/provider.ts`, adding its name to
+`ProviderName` and `PROVIDERS`, adding credentials to `src/config.ts`, and wiring it in
+`createProvider` in `src/cli.ts`. Nothing else should need to know which provider is active.
 
 ## Conventions
 
@@ -118,17 +121,40 @@ Needs a token that can create repos and enable Pages. Fine-grained tokens withou
 permissions fail with `403 Resource not accessible by integration`. Pages requires
 `source: { branch, path: "/" }` and a public repo on the free plan. No preview deploys.
 
+## Netlify provider
+
+Uses the Netlify deploy API at `https://api.netlify.com/api/v1`:
+
+1. `GET /sites?name=:name` looks for an exact site name; `POST /sites` with `{ name }` creates
+   it. A taken name is a `422`, not a suffix.
+2. `POST /sites/:id/deploys` with `{ files, draft, branch }`. `files` maps paths **without a
+   leading slash** to the SHA1 of their contents. The response's `required` array lists the
+   digests the server does not have.
+3. `PUT /deploys/:id/files/:path` uploads each required file as `application/octet-stream`.
+   Paths are URL-encoded per segment; names containing `#` or `?` are rejected because Netlify
+   cannot serve them.
+4. `GET /deploys/:id` is polled until `state` is `ready`; `error` fails with
+   `error_message`. The wait is capped at two minutes.
+
+Hashes are **SHA1** (`node:crypto`), not the Pages asset key. `collectFiles` accepts a hasher
+so each provider supplies its own. Production reports the site's `ssl_url`; a draft reports the
+deploy's own URL.
+
+Rollback restores the newest earlier production deploy with
+`POST /sites/:id/deploys/:deploy/restore`. `list` reads `GET /sites` and
+`GET /sites/:id/deploys`. `teardown` deletes the site, which removes every deploy.
+
 ## Testing
 
 - `node:test` + `assert/strict`, run through `tsx`.
-- `test/pages.test.ts` and `test/github.test.ts` assert on the exact request bodies sent to
-  the API. Keep them passing - they encode the wire format.
+- `test/pages.test.ts`, `test/github.test.ts`, and `test/netlify.test.ts` assert on the exact
+  request bodies sent to the API. Keep them passing - they encode the wire format.
 - Fixtures are written to temp directories; nothing is left behind.
 
 ## Release
 
 1. `npm run typecheck && npm test && npm run build`
-2. `npm pack --dry-run` - expect `dist/**` only, roughly 21 kB packed / 90 kB unpacked
+2. `npm pack --dry-run` - expect `dist/**` only, roughly 30 kB packed / 135 kB unpacked
 3. `npm publish` (the name is unscoped, so it publishes public by default)
 4. `npm view busterxd version` to confirm
 
@@ -149,6 +175,8 @@ permissions fail with `403 Resource not accessible by integration`. Pages requir
   from a detached `__update-check` child, which must not spawn another (guard in `notifyUpdate`).
 - Retries live in `fetchWithRetry`. Destructive calls pass `retry: false` so a delete is never sent twice.
 - Env precedence for GitHub tokens: `BUSTERXD_GITHUB_TOKEN` -> `GITHUB_TOKEN` -> `GH_TOKEN`.
+- Env precedence for Netlify tokens: `BUSTERXD_NETLIFY_TOKEN` -> `NETLIFY_AUTH_TOKEN`.
+- Netlify hashes are SHA1. Never reuse `assetHash()` there; the Pages key is BLAKE3-based.
 - Secrets configured in the hosting workspace are injected when a conversation starts. A
   value added mid-conversation is invisible to the running session - restart or start a new
   conversation instead of debugging the command.

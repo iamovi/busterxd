@@ -76,10 +76,13 @@
   "github": {
     "token": "your-github-token",
     "owner": "your-login"
+  },
+  "netlify": {
+    "token": "your-netlify-token"
   }
 }</code></pre>
       <p>Older files that stored <code>token</code> and <code>accountId</code> at the top level are still read as Cloudflare credentials. The next save rewrites the file in the versioned shape.</p>
-      <p>Environment variables take precedence per provider: an environment Cloudflare token replaces the saved Cloudflare token, while a saved GitHub token is still used if no GitHub token is in the environment.</p>
+      <p>Environment variables take precedence per provider: an environment Cloudflare token replaces the saved Cloudflare token, while a saved GitHub or Netlify token is still used if no token for that provider is in the environment.</p>
 
       <h2 id="environment">Environment variables</h2>
       <div class="table-wrap">
@@ -94,17 +97,21 @@
             <tr><td><code>GITHUB_TOKEN</code></td><td>github</td><td>Token, used when <code>BUSTERXD_GITHUB_TOKEN</code> is unset.</td></tr>
             <tr><td><code>GH_TOKEN</code></td><td>github</td><td>Token, used when neither of the above is set.</td></tr>
             <tr><td><code>GITHUB_OWNER</code></td><td>github</td><td>User or organization to publish under.</td></tr>
-            <tr><td><code>BUSTERXD_PROVIDER</code></td><td>both</td><td>Default provider when <code>--provider</code> is omitted.</td></tr>
-            <tr><td><code>BUSTERXD_CONFIG_DIR</code></td><td>both</td><td>Directory for credentials and the update cache.</td></tr>
+            <tr><td><code>BUSTERXD_NETLIFY_TOKEN</code></td><td>netlify</td><td>Token, highest precedence.</td></tr>
+            <tr><td><code>NETLIFY_AUTH_TOKEN</code></td><td>netlify</td><td>Token, used when <code>BUSTERXD_NETLIFY_TOKEN</code> is unset.</td></tr>
+            <tr><td><code>BUSTERXD_PROVIDER</code></td><td>all</td><td>Default provider when <code>--provider</code> is omitted.</td></tr>
+            <tr><td><code>BUSTERXD_CONFIG_DIR</code></td><td>all</td><td>Directory for credentials and the update cache.</td></tr>
             <tr><td><code>BUSTERXD_API_URL</code></td><td>pages</td><td>Cloudflare API base URL. For testing.</td></tr>
             <tr><td><code>BUSTERXD_GITHUB_API_URL</code></td><td>github</td><td>GitHub API base URL. For testing.</td></tr>
-            <tr><td><code>BUSTERXD_NO_UPDATE_CHECK</code></td><td>both</td><td>Set to <code>1</code> to silence the update notice.</td></tr>
+            <tr><td><code>BUSTERXD_NETLIFY_API_URL</code></td><td>netlify</td><td>Netlify API base URL. For testing.</td></tr>
+            <tr><td><code>BUSTERXD_NO_UPDATE_CHECK</code></td><td>all</td><td>Set to <code>1</code> to silence the update notice.</td></tr>
           </tbody>
         </table>
       </div>
       <p>CI needs no interactive login:</p>
       <pre><code class="language-sh">CLOUDFLARE_API_TOKEN=… busterxd deploy ./dist
-BUSTERXD_GITHUB_TOKEN=… busterxd deploy ./dist --provider github</code></pre>
+BUSTERXD_GITHUB_TOKEN=… busterxd deploy ./dist --provider github
+NETLIFY_AUTH_TOKEN=… busterxd deploy ./dist --provider netlify</code></pre>
 
       <h2 id="naming">Site names</h2>
       <p>When you do not pass a site name, busterxd uses the <code>name</code> field from <code>package.json</code> in the published folder, then falls back to the folder name. Both go through the same slug rules:</p>
@@ -128,6 +135,7 @@ BUSTERXD_GITHUB_TOKEN=… busterxd deploy ./dist --provider github</code></pre>
           </tbody>
         </table>
       </div>
+      <p>Netlify site names are globally unique. If the name is already taken, creating the site fails; pick a different name rather than expecting a suffix.</p>
 
       <h2 id="ignore">Ignoring files</h2>
       <p>Some paths are always skipped:</p>
@@ -173,9 +181,10 @@ private/
       <p>Files named <code>_headers</code> and <code>_redirects</code> are not special-cased and are uploaded as-is. Content types are assigned from the extension; unknown extensions are served as <code>application/octet-stream</code>.</p>
 
       <h2 id="api-urls">Custom API base URLs</h2>
-      <p><code>BUSTERXD_API_URL</code> and <code>BUSTERXD_GITHUB_API_URL</code> exist for tests and compatible proxies. They replace the Cloudflare and GitHub API roots, including the <code>/client/v4</code> suffix for Cloudflare:</p>
+      <p><code>BUSTERXD_API_URL</code>, <code>BUSTERXD_GITHUB_API_URL</code>, and <code>BUSTERXD_NETLIFY_API_URL</code> exist for tests and compatible proxies. They replace the Cloudflare, GitHub, and Netlify API roots, including the <code>/client/v4</code> suffix for Cloudflare:</p>
       <pre><code class="language-sh">BUSTERXD_API_URL=http://127.0.0.1:8787/client/v4 busterxd deploy ./dist
-BUSTERXD_GITHUB_API_URL=http://127.0.0.1:8787 busterxd list --provider github</code></pre>
+BUSTERXD_GITHUB_API_URL=http://127.0.0.1:8787 busterxd list --provider github
+BUSTERXD_NETLIFY_API_URL=http://127.0.0.1:8787 busterxd list --provider netlify</code></pre>
 
       <h2 id="security">Keeping credentials safe</h2>
       <ul>

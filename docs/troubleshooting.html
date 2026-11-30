@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Troubleshooting · busterxd</title>
-<meta name="description" content="Fix common busterxd errors: missing credentials, token permissions, account ambiguity, ignored folders, Pages 500s, and GitHub Pages 404s.">
+<meta name="description" content="Fix common busterxd errors: missing credentials, token permissions, account ambiguity, ignored folders, Pages 500s, Netlify deploy failures, and GitHub Pages 404s.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
@@ -113,9 +113,34 @@ busterxd list my-site</code></pre>
               <td>Add <strong>Administration: Read and write</strong> and <strong>Contents: Read and write</strong>, or use a classic token with <code>repo</code>.</td>
             </tr>
             <tr>
-              <td><code>Unknown provider: x. Choose pages or github.</code></td>
+              <td><code>No Netlify credentials…</code></td>
+              <td>No saved token and no environment token.</td>
+              <td>Run <code>busterxd login --provider netlify</code> or set <code>NETLIFY_AUTH_TOKEN</code>.</td>
+            </tr>
+            <tr>
+              <td><code>A Netlify personal access token is required.</code></td>
+              <td>Login was prompted for a token and received an empty value.</td>
+              <td>Pass <code>--token &lt;token&gt;</code> or set <code>NETLIFY_AUTH_TOKEN</code>.</td>
+            </tr>
+            <tr>
+              <td><code>A site with this name already exists</code></td>
+              <td>Netlify site names are globally unique.</td>
+              <td>Choose a different site name; Netlify does not assign a suffix.</td>
+            </tr>
+            <tr>
+              <td><code>No Netlify site named &lt;site&gt;</code></td>
+              <td><code>list</code>, <code>rollback</code>, or <code>open</code> used a name the token cannot see.</td>
+              <td>Run <code>busterxd list --provider netlify</code> and check the name and token.</td>
+            </tr>
+            <tr>
+              <td><code>No deployment matching &lt;id&gt;.</code></td>
+              <td>The rollback target does not exist on that site.</td>
+              <td>Run <code>busterxd list &lt;site&gt; --provider netlify</code> and use a real deploy ID.</td>
+            </tr>
+            <tr>
+              <td><code>Unknown provider: x. Choose one of: pages, github, netlify.</code></td>
               <td>Typo in <code>--provider</code> or <code>BUSTERXD_PROVIDER</code>.</td>
-              <td>Use <code>pages</code> or <code>github</code>.</td>
+              <td>Use <code>pages</code>, <code>github</code>, or <code>netlify</code>.</td>
             </tr>
             <tr>
               <td><code>Not a directory: /path</code></td>
@@ -145,7 +170,7 @@ busterxd list my-site</code></pre>
             <tr>
               <td><code>The github provider publishes to main only…</code></td>
               <td><code>--preview</code> or a non-<code>main</code> branch was used with GitHub.</td>
-              <td>Use the Cloudflare provider for previews.</td>
+              <td>Use the Cloudflare or Netlify provider for previews.</td>
             </tr>
             <tr>
               <td><code>network error: …</code></td>
@@ -165,7 +190,7 @@ busterxd list my-site</code></pre>
           <tbody>
             <tr><td><code>401</code></td><td>The token is missing, invalid, or expired.</td><td>Create a new token and log in again.</td></tr>
             <tr><td><code>403</code></td><td>The token is valid but not allowed to do this.</td><td>Check the permission list for the provider.</td></tr>
-            <tr><td><code>404</code></td><td>The project, repository, or account does not exist.</td><td>Check the site name, owner, and provider.</td></tr>
+            <tr><td><code>404</code></td><td>The project, repository, site, deployment, or account does not exist.</td><td>Check the site name, owner, deployment ID, and provider.</td></tr>
             <tr><td><code>409</code></td><td>A name conflict or a concurrent change.</td><td>Retry, or pick a different site name.</td></tr>
             <tr><td><code>413</code></td><td>A file is larger than the plan allows.</td><td>Reduce the file, or split the site.</td></tr>
             <tr><td><code>429</code></td><td>Rate limited. HTTP errors are not retried.</td><td>Wait, then run the command again.</td></tr>
@@ -189,6 +214,15 @@ busterxd list my-site</code></pre>
         <li><strong>Check the source.</strong> In the repository's <strong>Settings → Pages</strong>, the source should be <code>main</code> and <code>/</code>.</li>
         <li><strong>Check the URL.</strong> It must include the repository name: <code>https://&lt;owner&gt;.github.io/&lt;site&gt;/</code>.</li>
         <li><strong>Check the root file.</strong> There must be an <code>index.html</code> at the top of the published folder. If your build wrote to <code>dist/</code>, deploy <code>dist</code> itself, not its parent.</li>
+      </ul>
+
+      <h2 id="netlify-deploy">Netlify deploy problems</h2>
+      <ul>
+        <li><strong>The site name is taken.</strong> Netlify returns <code>422</code> when another account owns the name. Pick a different name; unlike Cloudflare, Netlify does not assign a suffix.</li>
+        <li><strong>The deploy stays in <code>uploading</code>.</strong> busterxd uploads every SHA1 listed in the deploy's <code>required</code> array. If one upload fails, the command exits before the deploy becomes ready. Retry, then check the Netlify deploy log if it persists.</li>
+        <li><strong>The site still shows old content after <code>--preview</code>.</strong> A draft deploy gets its own URL and never replaces production. Deploy without <code>--preview</code> and with <code>-b main</code> to update the live site.</li>
+        <li><strong>Rollback finds nothing.</strong> There must be an earlier production deploy that is not the current one. Deploy again before rolling back.</li>
+        <li><strong>Netlify returns <code>401</code> or <code>invalid token</code>.</strong> The personal access token was revoked or copied incorrectly. Create a new one and run <code>login</code> again.</li>
       </ul>
 
       <h2 id="network">Network and proxy errors</h2>

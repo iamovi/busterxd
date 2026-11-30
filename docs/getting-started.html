@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Getting started · busterxd</title>
-<meta name="description" content="Go from an empty folder to a live URL with Cloudflare Pages or GitHub Pages in about a minute.">
+<meta name="description" content="Go from an empty folder to a live URL with Cloudflare Pages, GitHub Pages, or Netlify in about a minute.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
@@ -61,13 +61,13 @@
   <main class="main" id="main">
     <article class="prose">
       <h1>Getting started</h1>
-      <p class="lead">This walkthrough takes a folder of static files to a live URL. It uses Cloudflare Pages, which is the default provider and needs no payment method. GitHub Pages works the same way and is covered at the end.</p>
+      <p class="lead">This walkthrough takes a folder of static files to a live URL. It uses Cloudflare Pages, which is the default provider and needs no payment method. GitHub Pages and Netlify work the same way and are covered at the end.</p>
 
       <h2 id="prerequisites">Before you start</h2>
       <ul>
         <li><strong>Node 18 or newer</strong> and npm.</li>
         <li><strong>A built folder.</strong> busterxd publishes output; it does not run your build. A directory with an <code>index.html</code> is enough to try it.</li>
-        <li><strong>A free Cloudflare account</strong> for the default provider, or a GitHub account for the alternate one.</li>
+        <li><strong>A free Cloudflare account</strong> for the default provider, or a GitHub or Netlify account for an alternate one.</li>
       </ul>
       <p>Install the CLI:</p>
       <pre><code class="language-sh">npm install -g busterxd
@@ -153,6 +153,24 @@ busterxd list my-first-site     # deployments of one site</code></pre>
         <p>Each deploy is a full snapshot of the folder. Files you delete locally disappear from the repository, and any source you keep in that repository would be overwritten. Point this provider only at a repository you are happy to replace.</p>
       </div>
 
+      <h2 id="netlify">Publish with Netlify</h2>
+      <ol class="steps">
+        <li>
+          <h3 id="netlify-token">Create a token</h3>
+          <p>Create a personal access token at <a href="https://app.netlify.com/user/applications#personal-access-tokens" target="_blank" rel="noreferrer">app.netlify.com/user/applications</a>. Name it <code>busterxd</code> and copy the value.</p>
+        </li>
+        <li>
+          <h3 id="netlify-login">Log in</h3>
+          <pre><code class="language-sh">busterxd login --provider netlify --token &lt;token&gt;</code></pre>
+          <p>You can also set <code>NETLIFY_AUTH_TOKEN</code> or <code>BUSTERXD_NETLIFY_TOKEN</code> instead of logging in.</p>
+        </li>
+        <li>
+          <h3 id="netlify-deploy">Deploy</h3>
+          <pre><code class="language-sh">busterxd deploy ./dist my-site --provider netlify</code></pre>
+          <p>This creates the site if it does not exist, uploads only the files Netlify does not already have, and prints the live <code>netlify.app</code> URL.</p>
+        </li>
+      </ol>
+
       <h2 id="next-steps">Next steps</h2>
       <div class="cards">
         <a class="card" href="cloudflare-pages.html">
@@ -162,6 +180,10 @@ busterxd list my-first-site     # deployments of one site</code></pre>
         <a class="card" href="github-pages.html">
           <h3>GitHub Pages</h3>
           <p>Token scopes, snapshot deploys, and rollback by commit.</p>
+        </a>
+        <a class="card" href="netlify.html">
+          <h3>Netlify</h3>
+          <p>SHA1 manifests, draft deploys, restore, and teardown.</p>
         </a>
         <a class="card" href="commands.html">
           <h3>Commands</h3>

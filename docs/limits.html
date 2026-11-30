@@ -61,7 +61,7 @@
   <main class="main" id="main">
     <article class="prose">
       <h1>Limits</h1>
-      <p class="lead">Both providers have free plans that are generous enough for most static sites. These are the limits that matter when you publish with busterxd.</p>
+      <p class="lead">All three providers have free plans that are generous enough for most static sites. These are the limits that matter when you publish with busterxd.</p>
 
       <h2 id="cloudflare">Cloudflare Pages</h2>
       <div class="table-wrap">
@@ -99,10 +99,29 @@
       </div>
       <p>Every GitHub deploy uploads the full folder and creates a commit, so the repository grows with history. Large binary assets are a poor fit for this provider.</p>
 
+      <h2 id="netlify">Netlify</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Limit</th><th>Free plan</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Bandwidth</td><td>100 GB per month</td></tr>
+            <tr><td>Build minutes</td><td>300 per month, unused by busterxd</td></tr>
+            <tr><td>Sites</td><td>100 per team</td></tr>
+            <tr><td>Concurrent builds</td><td>1, unused by busterxd</td></tr>
+            <tr><td>TLS</td><td>Free on <code>*.netlify.app</code></td></tr>
+            <tr><td>Custom domains</td><td>Free if you own the domain</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>busterxd uploads a finished folder, so build minutes are not consumed. Netlify's free-plan limits can change; check the <a href="https://www.netlify.com/pricing/" target="_blank" rel="noreferrer">pricing page</a> for the current numbers.</p>
+
       <h2 id="what-happens">What happens at a limit</h2>
       <ul>
         <li><strong>Cloudflare:</strong> the API rejects the upload or the deployment and busterxd prints the provider message with the HTTP status, for example <code>error: ... [HTTP 413]</code>. The previous deployment keeps serving.</li>
         <li><strong>GitHub:</strong> the Git Data API rejects the blob or tree and the command fails before the branch moves. The previous commit remains live.</li>
+        <li><strong>Netlify:</strong> the deploy API rejects the site, the manifest, or an upload. The previous production deploy keeps serving, and a failed draft deploy never reaches production.</li>
         <li><strong>Rate limits:</strong> a <code>429</code> is reported, not retried. Wait and run the command again.</li>
       </ul>
 
@@ -111,22 +130,22 @@
         <li>Publish build output, not sources. Do not point <code>deploy</code> at a folder that contains <code>node_modules</code>, caches, or design files.</li>
         <li>Skip source maps with a <code>.busterxdignore</code> entry such as <code>*.map</code>.</li>
         <li>Compress images and avoid shipping several resolutions you never reference.</li>
-        <li>Remember that Cloudflare deduplicates uploads across deploys, so repeated deploys do not consume bandwidth; the limits are about the stored site.</li>
+        <li>Remember that Cloudflare and Netlify deduplicate uploads across deploys, so repeated deploys do not consume bandwidth; the limits are about the stored site.</li>
       </ul>
 
       <h2 id="choosing">Choosing a provider</h2>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th></th><th>Cloudflare Pages</th><th>GitHub Pages</th></tr>
+            <tr><th></th><th>Cloudflare Pages</th><th>GitHub Pages</th><th>Netlify</th></tr>
           </thead>
           <tbody>
-            <tr><td>URL shape</td><td><code>&lt;site&gt;.pages.dev</code></td><td><code>&lt;owner&gt;.github.io/&lt;site&gt;/</code></td></tr>
-            <tr><td>Preview deploys</td><td>Yes</td><td>No</td></tr>
-            <tr><td>Upload dedupe</td><td>Yes, by content hash</td><td>No, every file each time</td></tr>
-            <tr><td>Rollback</td><td>One API call</td><td>Move the branch to an earlier commit</td></tr>
-            <tr><td>Deleted files</td><td>Removed from the new deployment</td><td>Removed from the repository</td></tr>
-            <tr><td>Best for</td><td>Large or frequently updated sites</td><td>Small sites already living on GitHub</td></tr>
+            <tr><td>URL shape</td><td><code>&lt;site&gt;.pages.dev</code></td><td><code>&lt;owner&gt;.github.io/&lt;site&gt;/</code></td><td><code>&lt;site&gt;.netlify.app</code></td></tr>
+            <tr><td>Preview deploys</td><td>Yes</td><td>No</td><td>Yes, as drafts</td></tr>
+            <tr><td>Upload dedupe</td><td>Yes, by content hash</td><td>No, every file each time</td><td>Yes, by SHA1</td></tr>
+            <tr><td>Rollback</td><td>One API call</td><td>Move the branch to an earlier commit</td><td>Restore a previous deploy</td></tr>
+            <tr><td>Deleted files</td><td>Removed from the new deployment</td><td>Removed from the repository</td><td>Removed from the new deploy</td></tr>
+            <tr><td>Best for</td><td>Large or frequently updated sites</td><td>Small sites already living on GitHub</td><td>Teams already using Netlify</td></tr>
           </tbody>
         </table>
       </div>

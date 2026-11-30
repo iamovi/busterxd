@@ -61,7 +61,7 @@
   <main class="main" id="main">
     <article class="prose">
       <h1>Commands</h1>
-      <p class="lead">busterxd has eight user-facing commands. Every command that talks to a provider accepts <code>-p, --provider pages|github</code>.</p>
+      <p class="lead">busterxd has eight user-facing commands. Every command that talks to a provider accepts <code>-p, --provider pages|github|netlify</code>.</p>
 
       <div class="table-wrap">
         <table>
@@ -106,10 +106,10 @@ busterxd --version</code></pre>
             <tr><th>Flag</th><th>Effect</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>-p, --provider &lt;provider&gt;</code></td><td><code>pages</code> or <code>github</code>.</td></tr>
-            <tr><td><code>--preview</code></td><td>Deploy to the <code>preview</code> branch instead of production.</td></tr>
+            <tr><td><code>-p, --provider &lt;provider&gt;</code></td><td><code>pages</code>, <code>github</code>, or <code>netlify</code>.</td></tr>
+            <tr><td><code>--preview</code></td><td>Deploy to the <code>preview</code> branch instead of production. Netlify creates a draft deploy.</td></tr>
             <tr><td><code>-b, --branch &lt;branch&gt;</code></td><td>Deploy to a named branch. Overrides <code>--preview</code>.</td></tr>
-            <tr><td><code>-m, --message &lt;message&gt;</code></td><td>Deployment message, or commit message on GitHub.</td></tr>
+            <tr><td><code>-m, --message &lt;message&gt;</code></td><td>Deployment message, deploy title on Netlify, or commit message on GitHub.</td></tr>
             <tr><td><code>--dry-run</code></td><td>Scan and count, publish nothing.</td></tr>
           </tbody>
         </table>
@@ -121,7 +121,8 @@ busterxd deploy ./dist my-site
 busterxd deploy ./dist --preview
 busterxd deploy ./dist -b staging -m "release candidate"
 busterxd deploy ./dist --dry-run
-busterxd deploy ./dist my-site --provider github</code></pre>
+busterxd deploy ./dist my-site --provider github
+busterxd deploy ./dist my-site --provider netlify</code></pre>
       <p>Successful output:</p>
       <pre><code class="language-console">  provider pages
   site     my-site
@@ -140,33 +141,35 @@ busterxd deploy ./dist my-site --provider github</code></pre>
           </thead>
           <tbody>
             <tr><td><code>-p, --provider &lt;provider&gt;</code></td><td>Which provider to log in to. Default <code>pages</code>.</td></tr>
-            <tr><td><code>--token &lt;token&gt;</code></td><td>API token. If omitted, you are prompted, except for GitHub where <code>GITHUB_TOKEN</code> is used.</td></tr>
+            <tr><td><code>--token &lt;token&gt;</code></td><td>API token. If omitted, you are prompted, except for GitHub where <code>GITHUB_TOKEN</code> is used and Netlify where <code>BUSTERXD_NETLIFY_TOKEN</code> or <code>NETLIFY_AUTH_TOKEN</code> is used.</td></tr>
             <tr><td><code>--account &lt;id&gt;</code></td><td>Cloudflare account ID. Detected from the token when omitted.</td></tr>
             <tr><td><code>--owner &lt;login&gt;</code></td><td>GitHub user or organization.</td></tr>
           </tbody>
         </table>
       </div>
-      <p>For Cloudflare, login resolves the account, counts existing projects, and writes the credentials. For GitHub, it resolves the account and saves the owner. The file is written with mode <code>0600</code>.</p>
+      <p>For Cloudflare, login resolves the account, counts existing projects, and writes the credentials. For GitHub, it resolves the account and saves the owner. For Netlify, it validates the token, counts visible sites, and saves the token. The file is written with mode <code>0600</code>.</p>
       <pre><code class="language-sh">busterxd login --token &lt;token&gt;
 busterxd login --token &lt;token&gt; --account &lt;id&gt;
-busterxd login --provider github --token &lt;token&gt; --owner my-org</code></pre>
+busterxd login --provider github --token &lt;token&gt; --owner my-org
+busterxd login --provider netlify --token &lt;token&gt;</code></pre>
 
       <h2 id="whoami">whoami</h2>
       <pre><code class="language-sh">busterxd whoami</code></pre>
       <p>Prints one line per configured provider, with the token masked, the account or owner, and whether the credentials came from the environment or the file:</p>
       <pre><code class="language-console">pages    abc123…7890  account 1a2b3c  /home/you/.busterxd/credentials.json
-github   ghp_ab…cdef  you         environment</code></pre>
-      <p>It fails if neither provider is configured.</p>
+github   ghp_ab…cdef  you         environment
+netlify  nfp_ab…cdef  /home/you/.busterxd/credentials.json</code></pre>
+      <p>It fails if no provider is configured.</p>
 
       <h2 id="logout">logout</h2>
       <pre><code class="language-sh">busterxd logout [-p &lt;provider&gt;]</code></pre>
-      <p>Without a provider, deletes the credentials file. With <code>--provider</code>, removes only that provider and keeps the other. If no providers remain, the file is deleted.</p>
+      <p>Without a provider, deletes the credentials file. With <code>--provider</code>, removes only that provider and keeps the others. If no providers remain, the file is deleted.</p>
 
       <h2 id="list">list</h2>
       <pre><code class="language-sh">busterxd list [site]</code></pre>
-      <p>Without a site, prints every site and its URL. With a site, prints up to 25 deployments, newest first:</p>
+      <p>Without a site, prints every site and its URL. With a site, prints recent deployments, newest first:</p>
       <pre><code class="language-console">1a2b3c4d  production 2026-01-14T09:21:00Z  https://my-site.pages.dev</code></pre>
-      <p>Columns are the first eight characters of the deployment ID, the environment, the creation time, and the deployment URL. On GitHub, the ID is the commit SHA and every deployment is production.</p>
+      <p>Columns are the first eight characters of the deployment ID, the environment, the creation time, and the deployment URL. On GitHub, the ID is the commit SHA and every deployment is production. On Netlify, the environment is <code>production</code>, <code>preview</code>, or <code>branch</code>.</p>
 
       <h2 id="rollback">rollback</h2>
       <pre><code class="language-sh">busterxd rollback &lt;site&gt; [deployment]</code></pre>
@@ -174,6 +177,7 @@ github   ghp_ab…cdef  you         environment</code></pre>
       <ul>
         <li><strong>Pages:</strong> calls the deployment rollback endpoint and prints the resulting URL.</li>
         <li><strong>GitHub:</strong> moves <code>main</code> to the previous commit, or the commit you name, and prints the Pages URL.</li>
+        <li><strong>Netlify:</strong> restores the previous production deploy, or the deploy you name, and prints the site URL.</li>
       </ul>
       <pre><code class="language-console">Rolled back my-site → https://my-site.pages.dev</code></pre>
 
@@ -185,7 +189,7 @@ github   ghp_ab…cdef  you         environment</code></pre>
       <pre><code class="language-sh">busterxd teardown &lt;site&gt; --yes</code></pre>
       <div class="callout danger">
         <p class="callout-title">This deletes data</p>
-        <p>Pages deletes the project and every deployment. GitHub deletes the entire repository, because the repository is the site. The command refuses to run without <code>--yes</code>.</p>
+        <p>Pages deletes the project and every deployment. GitHub deletes the entire repository, because the repository is the site. Netlify deletes the site and every deploy in it. The command refuses to run without <code>--yes</code>.</p>
       </div>
 
       <h2 id="exit-codes">Exit codes and errors</h2>

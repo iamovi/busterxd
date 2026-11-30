@@ -14,6 +14,7 @@ const NAV = [
     items: [
       { label: "Cloudflare Pages", href: "cloudflare-pages.html" },
       { label: "GitHub Pages", href: "github-pages.html" },
+      { label: "Netlify", href: "netlify.html" },
     ],
   },
   {
