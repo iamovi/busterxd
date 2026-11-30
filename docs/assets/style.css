@@ -2061,11 +2061,14 @@ a.card:hover {
     position: fixed;
     top: var(--topbar-h);
     left: 0;
-    bottom: 0;
+    bottom: auto;
     z-index: 60;
     width: 280px;
+    height: calc(100vh - var(--topbar-h));
+    height: calc(100dvh - var(--topbar-h));
     max-height: none;
     padding: 24px 18px 40px;
+    overflow-y: auto;
     background: var(--surface);
     border-right: 1px solid var(--border-strong);
     transform: translateX(-102%);
