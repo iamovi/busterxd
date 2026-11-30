@@ -42,7 +42,7 @@ npx github:iamovi/busterxd --help
 `busterxd` asks the registry at most once a day and prints a single line when a newer version exists:
 
 ```
-busterxd 1.2.1 is available (you have 1.2.0). Run npm i -g busterxd
+busterxd 1.3.0 is available (you have 1.2.1). Run npm i -g busterxd
 ```
 
 The refresh runs in a detached background process, so a command exits at the same speed whether or not a check is due. The check is skipped when output is not a terminal, when `CI` is set, or when `BUSTERXD_NO_UPDATE_CHECK=1`. A failed check is cached too, so a bad network is not retried all day, and a check never fails a command.
