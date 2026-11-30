@@ -10,7 +10,7 @@ busterxd deploy ./dist
 
 That prints a live URL such as `https://my-site.pages.dev`. No config file, no build step, no server, no domain, no credit card.
 
-Full documentation lives at **[iamovi.github.io/busterxd](https://iamovi.github.io/busterxd/)**.
+Full documentation lives at **[iamovi.github.io/busterxd](https://iamovi.github.io/busterxd/)**. The site source is in [`docs/`](docs/).
 
 ## Why
 
