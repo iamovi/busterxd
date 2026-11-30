@@ -9,6 +9,7 @@ import { inferProjectName, slugify } from "./naming.js";
 import { openInBrowser } from "./open.js";
 import { PROVIDERS, ProviderError, type Provider, type ProviderName, type PublishEvent } from "./provider.js";
 import { GithubProvider } from "./providers/github.js";
+import { NetlifyClient, NetlifyProvider } from "./providers/netlify.js";
 import { PagesClient, PagesProvider } from "./providers/pages.js";
 import { describeNetworkError } from "./http.js";
 import { cachedLatest, compareVersions, refresh, refreshInBackground } from "./update.js";
@@ -26,7 +27,7 @@ program
 function resolveProviderName(local?: string): ProviderName {
   const value = local ?? process.env.BUSTERXD_PROVIDER ?? "pages";
   if (!PROVIDERS.includes(value as ProviderName)) {
-    throw new Error(`Unknown provider: ${value}. Choose ${PROVIDERS.join(" or ")}.`);
+    throw new Error(`Unknown provider: ${value}. Choose one of: ${PROVIDERS.join(", ")}.`);
   }
   return value as ProviderName;
 }
@@ -67,6 +68,14 @@ async function createProvider(name: ProviderName): Promise<Provider> {
     }
     return new PagesProvider(credentials.pages.token, accountId, baseUrl);
   }
+  if (name === "netlify") {
+    if (!credentials.netlify) {
+      throw new Error(
+        "No Netlify credentials. Run `busterxd login --provider netlify`, or set NETLIFY_AUTH_TOKEN.",
+      );
+    }
+    return new NetlifyProvider(credentials.netlify.token, process.env.BUSTERXD_NETLIFY_API_URL);
+  }
   if (!credentials.github) {
     throw new Error("No GitHub credentials. Run `busterxd login --provider github`, or set GITHUB_TOKEN.");
   }
@@ -102,7 +111,7 @@ async function ask(question: string): Promise<string> {
 program
   .command("login")
   .description("Save provider credentials to ~/.busterxd/credentials.json")
-  .option("-p, --provider <provider>", "pages (default) or github")
+  .option("-p, --provider <provider>", "pages (default), github or netlify")
   .option("--token <token>", "API token")
   .option("--account <id>", "Cloudflare account ID (pages); detected from the token if omitted")
   .option("--owner <login>", "GitHub user or organization (github)")
@@ -123,6 +132,23 @@ program
       console.log(`Credentials saved to ${path}`);
       return;
     }
+    if (name === "netlify") {
+      if (!options.token) {
+        console.log("Create a token: https://app.netlify.com/user/applications#personal-access-tokens");
+        console.log("");
+      }
+      const token =
+        options.token ??
+        process.env.BUSTERXD_NETLIFY_TOKEN ??
+        process.env.NETLIFY_AUTH_TOKEN ??
+        (await ask("Netlify personal access token: "));
+      if (!token) throw new Error("A Netlify personal access token is required.");
+      const sites = await new NetlifyClient(token, process.env.BUSTERXD_NETLIFY_API_URL).allSites();
+      const path = await saveProviderCredentials("netlify", { token });
+      console.log(`Logged in to Netlify (${sites.length} site${sites.length === 1 ? "" : "s"}).`);
+      console.log(`Credentials saved to ${path}`);
+      return;
+    }
     const token = options.token ?? process.env.GITHUB_TOKEN ?? (await ask("GitHub token: "));
     if (!token) throw new Error("A GitHub token is required.");
     const provider = new GithubProvider(token, options.owner, process.env.BUSTERXD_GITHUB_API_URL);
@@ -138,7 +164,7 @@ program
   .action(async () => {
     const credentials = await loadCredentials();
     const env = credentialsFromEnv();
-    if (!credentials.pages && !credentials.github) {
+    if (!credentials.pages && !credentials.github && !credentials.netlify) {
       throw new Error("Not logged in. Run `busterxd login`.");
     }
     if (credentials.pages) {
@@ -146,6 +172,9 @@ program
     }
     if (credentials.github) {
       console.log(`github   ${mask(credentials.github.token)}  ${credentials.github.owner ?? "token owner"}  ${env.github ? "environment" : credentialsPath()}`);
+    }
+    if (credentials.netlify) {
+      console.log(`netlify  ${mask(credentials.netlify.token)}  ${env.netlify ? "environment" : credentialsPath()}`);
     }
   });
 
@@ -162,7 +191,7 @@ program
 program
   .command("deploy [dir] [site]")
   .description("Publish a folder of static files")
-  .option("-p, --provider <provider>", "pages (default) or github")
+  .option("-p, --provider <provider>", "pages (default), github or netlify")
   .option("--preview", "Deploy to a preview branch instead of production")
   .option("-b, --branch <branch>", "Branch to deploy to")
   .option("-m, --message <message>", "Deployment message")
@@ -208,7 +237,7 @@ program
 program
   .command("list [site]")
   .description("List sites, or the deployments of one site")
-  .option("-p, --provider <provider>", "pages (default) or github")
+  .option("-p, --provider <provider>", "pages (default), github or netlify")
   .action(async (site: string | undefined, options: { provider?: string }) => {
     const provider = await createProvider(resolveProviderName(options.provider));
     if (!site) {
@@ -233,7 +262,7 @@ program
 program
   .command("rollback <site> [deployment]")
   .description("Roll a site back to an earlier deployment")
-  .option("-p, --provider <provider>", "pages (default) or github")
+  .option("-p, --provider <provider>", "pages (default), github or netlify")
   .action(async (site: string, deployment: string | undefined, options: { provider?: string }) => {
     const provider = await createProvider(resolveProviderName(options.provider));
     const url = await provider.rollback(site, deployment);
@@ -243,7 +272,7 @@ program
 program
   .command("teardown <site>")
   .description("Delete a site and everything published to it")
-  .option("-p, --provider <provider>", "pages (default) or github")
+  .option("-p, --provider <provider>", "pages (default), github or netlify")
   .option("-y, --yes", "Skip confirmation")
   .action(async (site: string, options: { provider?: string; yes?: boolean }) => {
     const name = resolveProviderName(options.provider);
@@ -255,7 +284,7 @@ program
 program
   .command("open <site>")
   .description("Open a published site in the browser")
-  .option("-p, --provider <provider>", "pages (default) or github")
+  .option("-p, --provider <provider>", "pages (default), github or netlify")
   .action(async (site: string, options: { provider?: string }) => {
     const provider = await createProvider(resolveProviderName(options.provider));
     const url = await provider.siteUrl(site);

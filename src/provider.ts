@@ -1,6 +1,6 @@
-export type ProviderName = "pages" | "github";
+export type ProviderName = "pages" | "github" | "netlify";
 
-export const PROVIDERS: ProviderName[] = ["pages", "github"];
+export const PROVIDERS: ProviderName[] = ["pages", "github", "netlify"];
 
 export type PublishEvent =
   | { type: "scan"; files: number; bytes: number }

@@ -12,9 +12,14 @@ export interface GithubCredentials {
   owner?: string;
 }
 
+export interface NetlifyCredentials {
+  token: string;
+}
+
 export interface Credentials {
   pages?: PagesCredentials;
   github?: GithubCredentials;
+  netlify?: NetlifyCredentials;
 }
 
 interface CredentialsFile extends Credentials {
@@ -40,6 +45,10 @@ export function credentialsFromEnv(): Credentials {
   if (githubToken) {
     credentials.github = { token: githubToken, owner: process.env.GITHUB_OWNER || undefined };
   }
+  const netlifyToken = process.env.BUSTERXD_NETLIFY_TOKEN ?? process.env.NETLIFY_AUTH_TOKEN;
+  if (netlifyToken) {
+    credentials.netlify = { token: netlifyToken };
+  }
   return credentials;
 }
 
@@ -50,7 +59,7 @@ async function readCredentialsFile(): Promise<Credentials> {
       accountId?: string;
     };
     if (raw.token) return { pages: { token: raw.token, accountId: raw.accountId || undefined } };
-    return { pages: raw.pages, github: raw.github };
+    return { pages: raw.pages, github: raw.github, netlify: raw.netlify };
   } catch {
     return {};
   }
@@ -59,7 +68,7 @@ async function readCredentialsFile(): Promise<Credentials> {
 export async function loadCredentials(): Promise<Credentials> {
   const file = await readCredentialsFile();
   const env = credentialsFromEnv();
-  return { pages: env.pages ?? file.pages, github: env.github ?? file.github };
+  return { pages: env.pages ?? file.pages, github: env.github ?? file.github, netlify: env.netlify ?? file.netlify };
 }
 
 export async function saveProviderCredentials<K extends keyof Credentials>(
@@ -82,7 +91,7 @@ export async function clearCredentials(provider?: keyof Credentials): Promise<vo
   }
   const existing = await readCredentialsFile();
   delete existing[provider];
-  if (!existing.pages && !existing.github) {
+  if (!existing.pages && !existing.github && !existing.netlify) {
     await rm(credentialsPath(), { force: true });
     return;
   }

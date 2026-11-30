@@ -29,7 +29,8 @@
     "publish",
     "cli",
     "cloudflare-pages",
-    "github-pages"
+    "github-pages",
+    "netlify"
   ],
   "license": "MIT",
   "author": "Hasan Ovi <hasanovi.human@gmail.com>",

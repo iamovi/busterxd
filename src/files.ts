@@ -109,7 +109,13 @@ export function assetHash(contents: Buffer, path: string): string {
   return bytesToHex(blake3(new TextEncoder().encode(input))).slice(0, 32);
 }
 
-export async function collectFiles(root: string, ignore: IgnoreMatcher): Promise<SiteFile[]> {
+export type FileHasher = (contents: Buffer, path: string) => string;
+
+export async function collectFiles(
+  root: string,
+  ignore: IgnoreMatcher,
+  hash: FileHasher = assetHash,
+): Promise<SiteFile[]> {
   const files: SiteFile[] = [];
 
   async function visit(dir: string): Promise<void> {
@@ -126,7 +132,7 @@ export async function collectFiles(root: string, ignore: IgnoreMatcher): Promise
         files.push({
           path,
           size: contents.byteLength,
-          hash: assetHash(contents, path),
+          hash: hash(contents, path),
           contentType: contentTypeFor(path),
         });
       }

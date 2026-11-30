@@ -11,6 +11,8 @@ const ENV_KEYS = [
   "GITHUB_TOKEN",
   "GH_TOKEN",
   "GITHUB_OWNER",
+  "NETLIFY_AUTH_TOKEN",
+  "BUSTERXD_NETLIFY_TOKEN",
   "BUSTERXD_CONFIG_DIR",
 ];
 
@@ -47,24 +49,28 @@ test("saving a second provider keeps the first one", async (t) => {
   await sandbox(t);
   await saveProviderCredentials("pages", { token: "tok", accountId: "acc" });
   await saveProviderCredentials("github", { token: "gh", owner: "octo" });
+  await saveProviderCredentials("netlify", { token: "nf" });
 
   const credentials = await loadCredentials();
   assert.deepEqual(credentials.pages, { token: "tok", accountId: "acc" });
   assert.deepEqual(credentials.github, { token: "gh", owner: "octo" });
+  assert.deepEqual(credentials.netlify, { token: "nf" });
 });
 
 test("clearCredentials removes one provider and keeps the other", async (t) => {
   await sandbox(t);
   await saveProviderCredentials("pages", { token: "tok", accountId: "acc" });
   await saveProviderCredentials("github", { token: "gh", owner: "octo" });
+  await saveProviderCredentials("netlify", { token: "nf" });
 
   await clearCredentials("pages");
   const credentials = await loadCredentials();
   assert.equal(credentials.pages, undefined);
   assert.deepEqual(credentials.github, { token: "gh", owner: "octo" });
+  assert.deepEqual(credentials.netlify, { token: "nf" });
 
   await clearCredentials();
-  assert.deepEqual(await loadCredentials(), { pages: undefined, github: undefined });
+  assert.deepEqual(await loadCredentials(), { pages: undefined, github: undefined, netlify: undefined });
 });
 
 test("legacy flat credentials files are migrated on read", async (t) => {
@@ -78,20 +84,42 @@ test("environment credentials take precedence over the file", async (t) => {
   await sandbox(t);
   await saveProviderCredentials("pages", { token: "file-token", accountId: "file-acc" });
   await saveProviderCredentials("github", { token: "file-gh", owner: "file-owner" });
+  await saveProviderCredentials("netlify", { token: "file-nf" });
   process.env.CLOUDFLARE_API_TOKEN = "env-token";
   process.env.CLOUDFLARE_ACCOUNT_ID = "env-acc";
   process.env.GITHUB_TOKEN = "env-gh";
   process.env.GITHUB_OWNER = "env-owner";
+  process.env.NETLIFY_AUTH_TOKEN = "env-nf";
 
   const credentials = await loadCredentials();
   assert.deepEqual(credentials.pages, { token: "env-token", accountId: "env-acc" });
   assert.deepEqual(credentials.github, { token: "env-gh", owner: "env-owner" });
+  assert.deepEqual(credentials.netlify, { token: "env-nf" });
 });
 
 test("loadCredentials returns nothing when no credentials exist", async (t) => {
   await sandbox(t);
-  assert.deepEqual(await loadCredentials(), { pages: undefined, github: undefined });
+  assert.deepEqual(await loadCredentials(), { pages: undefined, github: undefined, netlify: undefined });
   assert.equal(await readFile(credentialsPath(), "utf8").catch(() => null), null);
+});
+
+test("a Netlify token alone configures netlify", async (t) => {
+  await sandbox(t);
+  process.env.NETLIFY_AUTH_TOKEN = "env-nf";
+
+  const credentials = await loadCredentials();
+
+  assert.deepEqual(credentials.netlify, { token: "env-nf" });
+});
+
+test("BUSTERXD_NETLIFY_TOKEN wins over NETLIFY_AUTH_TOKEN", async (t) => {
+  await sandbox(t);
+  process.env.NETLIFY_AUTH_TOKEN = "fallback";
+  process.env.BUSTERXD_NETLIFY_TOKEN = "preferred";
+
+  const credentials = await loadCredentials();
+
+  assert.deepEqual(credentials.netlify, { token: "preferred" });
 });
 
 test("a Cloudflare token alone configures pages", async (t) => {
