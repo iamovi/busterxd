@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netlify · busterxd</title>
+<meta name="description" content="Publish to Netlify with busterxd: personal access tokens, SHA1 manifest deploys, previews, rollback, and teardown.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<meta property="og:title" content="Netlify · busterxd">
+<meta property="og:description" content="Tokens, SHA1 manifest deploys, previews, rollback, and teardown.">
+<meta property="og:type" content="article">
+<script>
+  try {
+    var stored = localStorage.getItem("busterxd-theme");
+    document.documentElement.dataset.theme = stored || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  } catch (e) {}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark" aria-hidden="true">b</span>
+    <span class="brand-name">busterxd</span>
+    <span class="brand-suffix">docs</span>
+  </a>
+  <div class="topbar-actions">
+    <button class="search-trigger" id="search-trigger" type="button" aria-label="Search documentation">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span class="search-trigger-label">Search</span>
+      <kbd class="search-kbd">⌘K</kbd>
+    </button>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">
+      <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"/></svg>
+    </button>
+    <a class="icon-btn" href="https://github.com/iamovi/busterxd" aria-label="busterxd on GitHub" target="_blank" rel="noreferrer">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.2c-3.2.7-3.88-1.36-3.88-1.36-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.4-1.27.74-1.56-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+    </a>
+  </div>
+</header>
+
+<div class="shell">
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+  <aside class="sidebar" id="sidebar">
+    <nav class="sidebar-nav" id="sidebar-nav" aria-label="Documentation"></nav>
+    <div class="sidebar-foot">
+      <a href="https://www.npmjs.com/package/busterxd" target="_blank" rel="noreferrer">npm</a>
+      <span>·</span>
+      <a href="https://github.com/iamovi/busterxd" target="_blank" rel="noreferrer">GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/iamovi/busterxd/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT</a>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <article class="prose">
+      <h1>Netlify</h1>
+      <p class="lead">The Netlify provider publishes a folder through Netlify's deploy API. Files are hashed with SHA1, only the missing ones are uploaded, and every site gets a free <code>netlify.app</code> URL.</p>
+
+      <h2 id="why">Why use Netlify</h2>
+      <ul>
+        <li>The free plan needs no payment method and includes a <code>netlify.app</code> subdomain with TLS.</li>
+        <li>Deploys are content-addressed, so an unchanged file is not uploaded again.</li>
+        <li>Draft deploys give every preview a URL without touching production.</li>
+        <li>Netlify keeps earlier deploys, so rollback is a restore call.</li>
+        <li>The free plan includes 100 GB of bandwidth per month.</li>
+      </ul>
+
+      <h2 id="token">Create a token</h2>
+      <ol class="steps">
+        <li>
+          <p>Create a free account at <a href="https://app.netlify.com/signup" target="_blank" rel="noreferrer">app.netlify.com/signup</a>.</p>
+        </li>
+        <li>
+          <p>Open <a href="https://app.netlify.com/user/applications#personal-access-tokens" target="_blank" rel="noreferrer">User settings → Applications → Personal access tokens</a>.</p>
+        </li>
+        <li>
+          <p>Choose <strong>New access token</strong>, name it <code>busterxd</code>, and copy the value. Netlify shows it once.</p>
+        </li>
+      </ol>
+      <div class="callout">
+        <p class="callout-title">Token scope</p>
+        <p>A personal access token can see every site the account can see. busterxd uses it to create sites, upload deploys, list deployments, restore a deploy, and delete a site during teardown. It does not touch DNS, billing, or team settings.</p>
+      </div>
+
+      <h2 id="login">Log in</h2>
+      <pre><code class="language-sh">busterxd login --provider netlify --token &lt;token&gt;</code></pre>
+      <p>Omit <code>--token</code> to be prompted. Login validates the token by listing the sites it can see, then saves it to <code>~/.busterxd/credentials.json</code>.</p>
+      <p>For CI, skip <code>login</code> and set <code>NETLIFY_AUTH_TOKEN</code> or <code>BUSTERXD_NETLIFY_TOKEN</code>. The <code>BUSTERXD_</code> variable wins when both are set, and an environment token wins over the saved file.</p>
+
+      <h2 id="deploy">Deploy a folder</h2>
+      <pre><code class="language-sh">busterxd deploy ./dist my-site --provider netlify</code></pre>
+      <p>Both arguments are optional. The site name defaults to the <code>package.json</code> name, then the folder name, lowercased and hyphenated. Netlify site names are globally unique, so a name that is already taken is an error rather than a suffix.</p>
+      <p>Useful flags:</p>
+      <pre><code class="language-sh">busterxd deploy ./dist --provider netlify --dry-run
+busterxd deploy ./dist --provider netlify --preview
+busterxd deploy ./dist --provider netlify -b staging
+busterxd deploy ./dist --provider netlify -m "copy tweak"</code></pre>
+      <p><code>--dry-run</code> scans the folder and compares the SHA1 hashes with the files in the current production deploy. It does not create a site or a deploy. <code>--preview</code> creates a draft deploy; any branch other than <code>main</code> is treated as a draft too.</p>
+
+      <h2 id="output">Reading the output</h2>
+      <div class="terminal">
+        <div class="terminal-bar">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span class="terminal-title">deploy</span>
+        </div>
+        <pre><code class="language-console">  provider netlify
+  site     my-site
+  branch   main
+  files    42 (1.8 MB)
+  upload   3 new, 39 cached
+  url      https://my-site.netlify.app</code></pre>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Field</th><th>Meaning</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>files</code></td><td>Files after ignore rules, and their total size.</td></tr>
+            <tr><td><code>upload</code></td><td>Files whose SHA1 was missing from Netlify, and files it already had.</td></tr>
+            <tr><td><code>url</code></td><td>The stable site URL for production, or the deploy-specific URL for a draft.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="preview">Preview deploys</h2>
+      <pre><code class="language-sh">busterxd deploy ./dist my-site --provider netlify --preview</code></pre>
+      <p>The deploy is created with <code>draft: true</code> and the branch name. Netlify returns a deployment-scoped URL, which busterxd prints. Draft deploys do not replace production and can be promoted from the Netlify dashboard.</p>
+
+      <h2 id="manage">Manage a site</h2>
+      <pre><code class="language-sh">busterxd list --provider netlify                    # all sites
+busterxd list my-site --provider netlify            # deployments of one site
+busterxd rollback my-site --provider netlify        # previous production deploy
+busterxd rollback my-site &lt;deploy-id&gt; -p netlify    # a specific deploy
+busterxd open my-site --provider netlify
+busterxd teardown my-site --yes --provider netlify  # delete the site</code></pre>
+      <p><code>rollback</code> skips the currently published deploy and restores the newest earlier production deploy, or the deployment you name. Netlify calls this operation a restore.</p>
+      <div class="callout danger">
+        <p class="callout-title">Teardown deletes the site</p>
+        <p><code>teardown --provider netlify</code> deletes the Netlify site and every deploy in it. The command refuses to run without <code>--yes</code>.</p>
+      </div>
+
+      <h2 id="how">How a deploy works</h2>
+      <ol>
+        <li><code>GET /sites?name=&lt;name&gt;</code> looks for the site; <code>POST /sites</code> creates it when missing.</li>
+        <li><code>POST /sites/&lt;id&gt;/deploys</code> sends a manifest mapping every path to the SHA1 of its contents, plus <code>draft</code> and <code>branch</code>.</li>
+        <li>The response's <code>required</code> array lists the SHA1 values Netlify does not have. busterxd uploads those files with <code>PUT /deploys/&lt;id&gt;/files/&lt;path&gt;</code> as <code>application/octet-stream</code>.</li>
+        <li>busterxd polls <code>GET /deploys/&lt;id&gt;</code> until the state is <code>ready</code>, and fails on <code>error</code>.</li>
+        <li>Production reports the site's <code>ssl_url</code>; a draft reports the deployment's own URL.</li>
+      </ol>
+      <p>Because the manifest is content-addressed, redeploying an unchanged folder uploads nothing.</p>
+
+      <h2 id="gotchas">Things to know</h2>
+      <ul>
+        <li><strong>Names are globally unique.</strong> If <code>my-site.netlify.app</code> belongs to someone else, creating <code>my-site</code> fails. Pick a different name; Netlify does not silently suffix it.</li>
+        <li><strong>No build step.</strong> busterxd uploads the folder as-is. Run your build first.</li>
+        <li><strong>Headers and redirects.</strong> Netlify reads <code>_headers</code> and <code>_redirects</code> from the deployed folder, so they are uploaded like any other file.</li>
+        <li><strong>Free plan limits.</strong> 100 GB of bandwidth per month and 300 build minutes (unused here). See <a href="limits.html#netlify">Limits</a>.</li>
+        <li><strong>Draft branches.</strong> A draft deploy is not production traffic. Use <code>main</code> for the live site.</li>
+      </ul>
+    </article>
+
+    <nav class="pager" id="pager" aria-label="Previous and next pages"></nav>
+    <footer class="page-foot">
+      <p>busterxd — publish a folder of static files in one command.</p>
+      <p><a href="https://github.com/iamovi/busterxd" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://www.npmjs.com/package/busterxd" target="_blank" rel="noreferrer">npm</a> · MIT</p>
+    </footer>
+  </main>
+
+  <aside class="toc" id="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ul class="toc-list" id="toc-list"></ul>
+  </aside>
+</div>
+
+<div class="search-modal" id="search-modal" hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs">
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="search-results" id="search-results"></ul>
+    <p class="search-hint">Use ↑ ↓ to move, Enter to open.</p>
+  </div>
+</div>
+
+<script src="assets/docs.js" defer></script>
+</body>
+</html>

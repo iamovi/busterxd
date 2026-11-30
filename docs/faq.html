@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ · busterxd</title>
+<meta name="description" content="Answers about accounts, tokens, CI, custom domains, password protection, naming, deletions, and machine-readable output.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<meta property="og:title" content="FAQ · busterxd">
+<meta property="og:description" content="Accounts, CI, domains, naming, deletions, and automation.">
+<meta property="og:type" content="article">
+<script>
+  try {
+    var stored = localStorage.getItem("busterxd-theme");
+    document.documentElement.dataset.theme = stored || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  } catch (e) {}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark" aria-hidden="true">b</span>
+    <span class="brand-name">busterxd</span>
+    <span class="brand-suffix">docs</span>
+  </a>
+  <div class="topbar-actions">
+    <button class="search-trigger" id="search-trigger" type="button" aria-label="Search documentation">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span class="search-trigger-label">Search</span>
+      <kbd class="search-kbd">⌘K</kbd>
+    </button>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">
+      <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"/></svg>
+    </button>
+    <a class="icon-btn" href="https://github.com/iamovi/busterxd" aria-label="busterxd on GitHub" target="_blank" rel="noreferrer">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.2c-3.2.7-3.88-1.36-3.88-1.36-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.4-1.27.74-1.56-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+    </a>
+  </div>
+</header>
+
+<div class="shell">
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+  <aside class="sidebar" id="sidebar">
+    <nav class="sidebar-nav" id="sidebar-nav" aria-label="Documentation"></nav>
+    <div class="sidebar-foot">
+      <a href="https://www.npmjs.com/package/busterxd" target="_blank" rel="noreferrer">npm</a>
+      <span>·</span>
+      <a href="https://github.com/iamovi/busterxd" target="_blank" rel="noreferrer">GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/iamovi/busterxd/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT</a>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <article class="prose">
+      <h1>FAQ</h1>
+      <p class="lead">Short answers to the questions that come up before and after the first deploy.</p>
+
+      <h2 id="accounts">Accounts and credentials</h2>
+
+      <h3 id="faq-account-needed">Do I need an account and a token?</h3>
+      <p>Yes. The site is created inside your own Cloudflare, GitHub, or Netlify account, so publishing needs a credential that proves the account is yours. Setup takes about a minute and happens once; after that <code>deploy</code> needs nothing but the folder.</p>
+      <p>There is no anonymous mode. Anonymous publishing would mean every site lived in an account owned by this project, which needs a server and abuse handling. That is a different product.</p>
+
+      <h3 id="faq-ci">Can I publish from CI without logging in?</h3>
+      <p>Yes. Set <code>CLOUDFLARE_API_TOKEN</code> for Cloudflare, a GitHub token in <code>BUSTERXD_GITHUB_TOKEN</code>, <code>GITHUB_TOKEN</code>, or <code>GH_TOKEN</code>, or <code>NETLIFY_AUTH_TOKEN</code> / <code>BUSTERXD_NETLIFY_TOKEN</code> for Netlify. Environment variables win over the saved file, so no <code>busterxd login</code> is needed.</p>
+      <pre><code class="language-sh">CLOUDFLARE_API_TOKEN=… busterxd deploy ./dist my-site
+NETLIFY_AUTH_TOKEN=… busterxd deploy ./dist my-site --provider netlify</code></pre>
+
+      <h3 id="faq-multiple-accounts">The token can see several Cloudflare accounts. What now?</h3>
+      <p>In an interactive shell, <code>login</code> lists the accounts and asks for one. In CI, pass <code>--account &lt;id&gt;</code> or set <code>CLOUDFLARE_ACCOUNT_ID</code>. Without either, the command fails rather than guessing.</p>
+
+      <h3 id="faq-where-credentials">Where are credentials stored?</h3>
+      <p>In <code>~/.busterxd/credentials.json</code>, with mode <code>0600</code>. The directory is <code>0700</code>. Use <code>BUSTERXD_CONFIG_DIR</code> to move it. See <a href="configuration.html#credentials">Configuration</a>.</p>
+
+      <h2 id="hosting">Hosting</h2>
+
+      <h3 id="faq-which-provider">Which provider should I use?</h3>
+      <p>Cloudflare Pages is the default: unlimited bandwidth, the largest file count, and the simplest setup. Use GitHub Pages when the site should live in a GitHub repository and previews do not matter. Use Netlify when you already work in Netlify or want SHA1 content-addressed uploads with draft deploys.</p>
+
+      <h3 id="faq-domain">Can I use my own domain?</h3>
+      <p>Yes on all three. Add it in the provider dashboard: Cloudflare's <strong>Custom domains</strong> tab, GitHub's Pages settings, or Netlify's domain settings. busterxd does not manage domains and does not need one, which is what keeps it free.</p>
+
+      <h3 id="faq-subdomain">Why not <code>*.busterxd.com</code>?</h3>
+      <p>That would need a registered domain, wildcard DNS, and wildcard TLS. That is a paid hosting product, not a CLI. busterxd publishes to infrastructure you already have.</p>
+
+      <h3 id="faq-password">Can I password-protect a site?</h3>
+      <p>On Cloudflare, put the site behind Cloudflare Access, which is free for up to 50 users. Netlify offers password protection on paid plans. GitHub Pages has no built-in password layer. busterxd does not add authentication itself.</p>
+
+      <h3 id="faq-build">Does it build my site?</h3>
+      <p>No. You build, busterxd publishes the output directory. That separation is the point: it works with any generator or none at all.</p>
+
+      <h3 id="faq-name-taken">What happens if the site name is taken?</h3>
+      <p>On Cloudflare, subdomains are globally unique. If someone owns <code>my-site.pages.dev</code>, your project is still named <code>my-site</code>, but it gets a suffixed subdomain such as <code>my-site-8as.pages.dev</code>. busterxd prints a note and reports the real URL. On Netlify, site names are also globally unique, but creating a taken name fails instead of assigning a suffix. Only a different name avoids either outcome.</p>
+
+      <h2 id="behavior">Behavior</h2>
+
+      <h3 id="faq-json">Is there machine-readable output?</h3>
+      <p>No. The output is designed for humans: aligned labels, one deployment summary. For automation, read the printed URL or call the provider API directly. Exit codes are still meaningful: <code>0</code> for success, <code>1</code> for failure.</p>
+
+      <h3 id="faq-delete">Does a deploy delete files?</h3>
+      <p>On Cloudflare, each deployment is a snapshot, so a path missing from the new manifest is not served by that deployment. Older deployments still exist and can be rolled back to. On Netlify, each deploy is also a snapshot, and earlier deploys can be restored. On GitHub, the tree is a full snapshot, so files removed locally are removed from the repository.</p>
+
+      <h3 id="faq-org">Can I publish to a GitHub organization?</h3>
+      <p>Yes. Pass <code>--owner &lt;org&gt;</code> to <code>login</code>, or set <code>GITHUB_OWNER</code>. The token must be allowed to create repositories in that organization.</p>
+
+      <h3 id="faq-offline">Does it work offline?</h3>
+      <p>No. Deploying and listing need the provider API. <code>--dry-run</code> does not upload, but it still reads the existing project when one exists, so it is not fully offline either.</p>
+
+      <h3 id="faq-update">Why do I not see update notices?</h3>
+      <p>The notice only prints when stderr is a terminal, <code>CI</code> is unset, and <code>BUSTERXD_NO_UPDATE_CHECK</code> is not <code>1</code>. It is also skipped for 24 hours after a check, including a failed one. Run <code>busterxd --version</code> to see what you have.</p>
+
+      <h3 id="faq-several-sites">Can one folder publish to several sites?</h3>
+      <p>Yes. Run <code>deploy</code> once per site name. On Cloudflare each name is a separate project with its own subdomain; on GitHub each name is a separate repository; on Netlify each name is a separate site.</p>
+    </article>
+
+    <nav class="pager" id="pager" aria-label="Previous and next pages"></nav>
+    <footer class="page-foot">
+      <p>busterxd — publish a folder of static files in one command.</p>
+      <p><a href="https://github.com/iamovi/busterxd" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://www.npmjs.com/package/busterxd" target="_blank" rel="noreferrer">npm</a> · MIT</p>
+    </footer>
+  </main>
+
+  <aside class="toc" id="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ul class="toc-list" id="toc-list"></ul>
+  </aside>
+</div>
+
+<div class="search-modal" id="search-modal" hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs">
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="search-results" id="search-results"></ul>
+    <p class="search-hint">Use ↑ ↓ to move, Enter to open.</p>
+  </div>
+</div>
+
+<script src="assets/docs.js" defer></script>
+</body>
+</html>

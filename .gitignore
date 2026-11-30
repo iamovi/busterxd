@@ -1,6 +1,5 @@
 node_modules/
 dist/
-docs/.astro/
 *.log
 .DS_Store
 *.tgz
