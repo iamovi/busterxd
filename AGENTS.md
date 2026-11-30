@@ -52,6 +52,7 @@ files, so skipping the clean ships dead modules in the tarball.
 | `src/pool.ts` | bounded concurrency helper |
 | `src/open.ts` | open a URL in the browser |
 | `src/update.ts` | daily registry check, 24h cache in `update.json`, silent on failure |
+| `src/http.ts` | fetch wrapper: retries dropped connections, formats network errors |
 
 Adding a provider means implementing `Provider` in `src/provider.ts` and registering it in
 `src/cli.ts`. Nothing else should need to know which provider is active.
@@ -144,6 +145,9 @@ permissions fail with `403 Resource not accessible by integration`. Pages requir
   1.0.0 and 1.0.1 are spent by a prior owner, so the first real release is 1.0.2.
 - Credentials live at `~/.busterxd/credentials.json`, never in the repo. Environment
   variables override the file.
+- The update check must never delay a command: it reads `update.json` synchronously and refreshes
+  from a detached `__update-check` child, which must not spawn another (guard in `notifyUpdate`).
+- Retries live in `fetchWithRetry`. Destructive calls pass `retry: false` so a delete is never sent twice.
 - Env precedence for GitHub tokens: `BUSTERXD_GITHUB_TOKEN` -> `GITHUB_TOKEN` -> `GH_TOKEN`.
 - Secrets configured in the hosting workspace are injected when a conversation starts. A
   value added mid-conversation is invisible to the running session - restart or start a new

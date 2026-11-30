@@ -10,7 +10,8 @@ import { openInBrowser } from "./open.js";
 import { PROVIDERS, ProviderError, type Provider, type ProviderName, type PublishEvent } from "./provider.js";
 import { GithubProvider } from "./providers/github.js";
 import { PagesClient, PagesProvider } from "./providers/pages.js";
-import { checkForUpdate } from "./update.js";
+import { describeNetworkError } from "./http.js";
+import { cachedLatest, compareVersions, refresh, refreshInBackground } from "./update.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
@@ -265,24 +266,38 @@ program
 
 const updateNoticeWanted = process.env.BUSTERXD_NO_UPDATE_CHECK !== "1" && !process.env.CI && process.stderr.isTTY;
 
-async function notifyUpdate(): Promise<void> {
+function notifyUpdate(): void {
   if (!updateNoticeWanted) return;
-  const latest = await checkForUpdate({ current: version });
-  if (latest) {
-    process.stderr.write(`\nbusterxd ${latest} is available (you have ${version}). Run npm i -g busterxd\n`);
+  if (process.argv.includes("__update-check")) return;
+  const { known, latest } = cachedLatest();
+  if (known) {
+    if (latest && compareVersions(latest, version) > 0) {
+      process.stderr.write(`\nbusterxd ${latest} is available (you have ${version}). Run npm i -g busterxd\n`);
+    }
+    return;
   }
+  if (process.argv[1]) refreshInBackground(process.argv[1]);
 }
 
 program
+  .command("__update-check", { hidden: true })
+  .description("Refresh the cached latest version")
+  .action(async () => {
+    await refresh();
+  });
+
+program
   .parseAsync()
-  .then(() => notifyUpdate())
   .catch((error: unknown) => {
-  const message =
-    error instanceof ProviderError
+  const network = describeNetworkError(error);
+  const message = network
+    ? `network error: ${network}. Check the connection and retry.`
+    : error instanceof ProviderError
       ? `${error.message} [HTTP ${error.status}]`
       : error instanceof Error
         ? error.message
         : String(error);
   console.error(`error: ${message}`);
   process.exitCode = 1;
-});
+})
+  .finally(() => notifyUpdate());

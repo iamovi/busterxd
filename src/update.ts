@@ -1,13 +1,19 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { configDir } from "./config.js";
 
 const REGISTRY = "https://registry.npmjs.org/busterxd/latest";
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const TIMEOUT_MS = 1500;
 
 interface Cache {
   checkedAt: number;
-  latest: string;
+  latest: string | null;
+}
+
+function cachePath(dir: string): string {
+  return join(dir, "update.json");
 }
 
 function parts(version: string): number[] {
@@ -28,9 +34,24 @@ export function compareVersions(left: string, right: string): number {
   return 0;
 }
 
+export function cachedLatest(options: { dir?: string; now?: number; maxAgeMs?: number } = {}): {
+  known: boolean;
+  latest: string | null;
+} {
+  const now = options.now ?? Date.now();
+  const maxAge = options.maxAgeMs ?? MAX_AGE_MS;
+  try {
+    const cache = JSON.parse(readFileSync(cachePath(options.dir ?? configDir()), "utf8")) as Cache;
+    if (typeof cache.checkedAt !== "number" || now - cache.checkedAt >= maxAge) return { known: false, latest: null };
+    return { known: true, latest: typeof cache.latest === "string" ? cache.latest : null };
+  } catch {
+    return { known: false, latest: null };
+  }
+}
+
 async function fetchLatest(fetchImpl: typeof fetch): Promise<string | null> {
   try {
-    const response = await fetchImpl(REGISTRY, { signal: AbortSignal.timeout(2000) });
+    const response = await fetchImpl(REGISTRY, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) return null;
     const body = (await response.json()) as { version?: unknown };
     return typeof body.version === "string" ? body.version : null;
@@ -39,36 +60,24 @@ async function fetchLatest(fetchImpl: typeof fetch): Promise<string | null> {
   }
 }
 
-export async function checkForUpdate(options: {
-  current: string;
-  dir?: string;
-  fetchImpl?: typeof fetch;
-  now?: number;
-  maxAgeMs?: number;
-}): Promise<string | null> {
+export async function refresh(options: { dir?: string; fetchImpl?: typeof fetch; now?: number } = {}): Promise<string | null> {
   const dir = options.dir ?? configDir();
-  const path = join(dir, "update.json");
-  const now = options.now ?? Date.now();
-  const maxAge = options.maxAgeMs ?? MAX_AGE_MS;
-
-  let latest: string | null = null;
+  const latest = await fetchLatest(options.fetchImpl ?? fetch);
+  const cache: Cache = { checkedAt: options.now ?? Date.now(), latest };
   try {
-    const cache = JSON.parse(await readFile(path, "utf8")) as Cache;
-    if (typeof cache.latest === "string" && now - cache.checkedAt < maxAge) latest = cache.latest;
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(cachePath(dir), `${JSON.stringify(cache)}\n`);
   } catch {
-    // no usable cache
+    // a read-only home is not worth failing a command over
   }
+  return latest;
+}
 
-  if (!latest) {
-    latest = await fetchLatest(options.fetchImpl ?? fetch);
-    if (!latest) return null;
-    try {
-      await mkdir(dir, { recursive: true, mode: 0o700 });
-      await writeFile(path, `${JSON.stringify({ checkedAt: now, latest })}\n`);
-    } catch {
-      // a read-only home is not worth failing a deploy over
-    }
+export function refreshInBackground(script: string): void {
+  try {
+    const child = spawn(process.execPath, [script, "__update-check"], { detached: true, stdio: "ignore", windowsHide: true });
+    child.unref();
+  } catch {
+    // never block or fail a command because of an update check
   }
-
-  return compareVersions(latest, options.current) > 0 ? latest : null;
 }

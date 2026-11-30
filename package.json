@@ -1,10 +1,10 @@
 {
   "name": "busterxd",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Publish a folder of static files to the web in one command.",
   "type": "module",
   "bin": {
-    "busterxd": "./bin/busterxd.js"
+    "busterxd": "bin/busterxd.js"
   },
   "files": [
     "dist",

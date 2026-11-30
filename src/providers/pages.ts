@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { collectFiles, loadIgnore } from "../files.js";
+import { fetchWithRetry } from "../http.js";
 import { mapPool } from "../pool.js";
 import {
   ProviderError,
@@ -93,10 +94,10 @@ export class PagesClient {
     return this.request<Account[]>("/accounts?per_page=50");
   }
 
-  private async request<T>(path: string, init: RequestInit = {}, token = this.token): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}, token = this.token, retry = true): Promise<T> {
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${token}`);
-    const response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
+    const response = await fetchWithRetry(`${this.baseUrl}${path}`, { ...init, headers }, { retry });
     const text = await response.text();
     let body: Envelope<T> | null = null;
     try {
@@ -211,7 +212,7 @@ export class PagesClient {
   }
 
   async deleteProject(project: string): Promise<void> {
-    await this.request(`/accounts/${this.acct()}/pages/projects/${project}`, { method: "DELETE" });
+    await this.request(`/accounts/${this.acct()}/pages/projects/${project}`, { method: "DELETE" }, this.token, false);
   }
 }
 

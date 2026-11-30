@@ -42,7 +42,7 @@ npx github:iamovi/busterxd --help
 busterxd 1.2.1 is available (you have 1.2.0). Run npm i -g busterxd
 ```
 
-The check is skipped when output is not a terminal, when `CI` is set, or when `BUSTERXD_NO_UPDATE_CHECK=1`. It never blocks a command and never fails one.
+The refresh runs in a detached background process, so a command exits at the same speed whether or not a check is due. The check is skipped when output is not a terminal, when `CI` is set, or when `BUSTERXD_NO_UPDATE_CHECK=1`. A failed check is cached too, so a bad network is not retried all day, and a check never fails a command.
 
 ## Quickstart: Cloudflare Pages
 
@@ -142,6 +142,14 @@ Output:
 Files are content-addressed, so redeploying an unchanged site uploads nothing. Deployments are immutable, so rollback is one API call.
 
 **github** creates a blob per unique file, builds one tree (a full snapshot, not a patch), commits it on `main`, moves the branch, and enables Pages. Rollback moves the branch back to an earlier commit. Preview branches are not supported by GitHub Pages.
+
+## Network failures
+
+A request that dies before reaching the server is retried twice with a short backoff, which covers the usual dropped connection on flaky wifi or a proxy that resets TLS. Deletes are never retried, and HTTP errors are reported as-is rather than retried.
+
+```
+error: network error: read ECONNRESET (ECONNRESET). Check the connection and retry.
+```
 
 ## Ignoring files
 

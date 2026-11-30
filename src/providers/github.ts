@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { collectFiles, loadIgnore } from "../files.js";
+import { fetchWithRetry } from "../http.js";
 import { mapPool } from "../pool.js";
 import {
   ProviderError,
@@ -49,7 +50,7 @@ export class GithubClient {
     private readonly baseUrl = DEFAULT_API,
   ) {}
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T | null> {
+  private async request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T | null> {
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${this.token}`);
     headers.set("Accept", "application/vnd.github+json");
@@ -57,7 +58,7 @@ export class GithubClient {
     headers.set("User-Agent", "busterxd");
     if (init.body) headers.set("Content-Type", "application/json");
 
-    const response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
+    const response = await fetchWithRetry(`${this.baseUrl}${path}`, { ...init, headers }, { retry });
     if (response.status === 404) return null;
     const text = await response.text();
     if (!response.ok) {
@@ -181,7 +182,7 @@ export class GithubClient {
   }
 
   async deleteRepo(owner: string, name: string): Promise<void> {
-    await this.request(`/repos/${owner}/${name}`, { method: "DELETE" });
+    await this.request(`/repos/${owner}/${name}`, { method: "DELETE" }, false);
   }
 
   async searchSites(owner: string): Promise<string[]> {
