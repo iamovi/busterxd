@@ -1,0 +1,171 @@
+---
+title: How it works
+description: "The internals of busterxd: folder scanning, the Cloudflare Pages asset pipeline and asset key, the GitHub Git Data API flow, retries, and the update check."
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+busterxd is a thin client over three hosting APIs. Everything interesting happens in three places: scanning the folder, turning that scan into provider calls, and keeping the command fast and safe when the network is not.
+
+## Shape of the tool
+
+```text
+busterxd deploy ./dist my-site
+        │
+        ├─ scan ──────► paths, sizes, hashes, content types
+        │
+        ├─ provider ──► pages   ──► Cloudflare API
+        │               github  ──► GitHub API
+        │               netlify ──► Netlify API
+        │
+        └─ print ─────► provider, site, branch, files, upload, url
+```
+
+The CLI owns argument parsing, output, and provider selection. A `Provider` interface defines `publish`, `listSites`, `listDeployments`, `siteUrl`, `rollback`, and `teardown`. Each provider implements those methods and nothing else needs to know which one is active. Adding a provider means implementing the interface and registering it in the CLI.
+
+## Scanning a folder
+
+The walk is depth-first and applies ignore rules to every entry:
+
+- Directories are skipped when hidden or ignored, so their contents are never read.
+- Files are read into memory, hashed, and given a content type from their extension.
+- The result is sorted by path, which keeps the manifest stable between runs.
+
+Each file records its relative path, byte size, hash, and content type. The hash depends on the provider: the Pages asset key described below, or SHA1 for Netlify. The content type is only a hint for the provider; unknown extensions fall back to `application/octet-stream`.
+
+## Cloudflare Pages pipeline
+
+<Steps>
+
+1. ### Find or create the project
+
+   `GET /accounts/:id/pages/projects/:name`. A `404` triggers `POST /accounts/:id/pages/projects` with the name and a production branch of `main`. A `409` means the project already exists, so the existing one is fetched instead.
+
+2. ### Request an upload token
+
+   `GET .../projects/:name/upload-token` returns a short-lived JWT. The asset endpoints authenticate with this JWT, not with the account API token.
+
+3. ### Ask what is missing
+
+   `POST /pages/assets/check-missing` receives every hash and returns the subset the edge does not have. This is the dedupe step: an unchanged site returns an empty list.
+
+4. ### Upload only the missing files
+
+   `POST /pages/assets/upload` receives base64 values keyed by hash. Files are batched by size, up to 40 files or 12 MiB per request, with three batches in flight. Progress is written to stderr as `upload done/total` when it is a terminal.
+
+5. ### Record the hashes
+
+   `POST /pages/assets/upsert-hashes` registers every hash in the deployment, including files that were already present.
+
+6. ### Create the deployment
+
+   `POST .../deployments` sends `multipart/form-data` with a manifest, the branch, and an optional commit message. The manifest maps `/path` to a 32-character hash. This final call is what flips traffic.
+
+</Steps>
+
+For a production-branch deploy the reported URL is the project's stable subdomain. For any other branch it is the deployment's own URL, which is an immutable alias.
+
+## The asset key
+
+Cloudflare deduplicates assets by a key derived exactly as Wrangler derives it:
+
+```text
+blake3(base64(fileContents) + extensionWithoutDot).hex.slice(0, 32)
+```
+
+It is not a plain sha256 of the file. The base64 encoding and the extension are part of the input, and only the first 32 hex characters are kept. `assetHash()` is the single source of truth for this in the codebase.
+
+<Aside type="danger" title="A wrong key fails silently">
+  `/pages/assets/upload` accepts a different digest and reports `successful_key_count: 1`, but the asset is never stored. The deployment then serves HTTP 500 with an empty body. If a deploy reports success and the URL 500s, suspect the key derivation before anything else.
+</Aside>
+
+## GitHub pipeline
+
+The GitHub provider uses the Git Data API and writes one commit per deploy:
+
+<Steps>
+
+1. ### Ensure the repository
+
+   `GET /repos/:owner/:name`. If it is missing, `POST /user/repos` creates a public repository with the `busterxd` topic. A `422` is treated as "already exists".
+
+2. ### Create blobs
+
+   One blob per unique file, base64 encoded, up to eight concurrent requests. Identical files share a hash and are uploaded once.
+
+3. ### Build one tree
+
+   `POST /git/trees` with every path. No `base_tree` is supplied, so the tree is a full snapshot rather than a patch. This is intentional, and it is why deleted files disappear.
+
+4. ### Commit and move the branch
+
+   `POST /git/commits` with the tree and the current head as the parent, then `PATCH /git/refs/heads/main`. A first deploy creates the ref instead.
+
+5. ### Enable Pages
+
+   `POST /repos/:owner/:name/pages` with `source: { branch: "main", path: "/" }`, or `PUT` when Pages is already enabled. GitHub builds the site asynchronously.
+
+</Steps>
+
+Rollback moves `main` to an earlier commit. `list` finds sites through the repository search API, filtered to the `busterxd` topic.
+
+## Netlify pipeline
+
+The Netlify provider uses the deploy API with a SHA1 manifest:
+
+<Steps>
+
+1. ### Find or create the site
+
+   `GET /sites?name=:name` looks for an exact match. If it is missing, `POST /sites` with `{ name }` creates it. Netlify rejects a name that is already taken instead of assigning a suffix.
+
+2. ### Create the deploy
+
+   `POST /sites/:id/deploys` sends `{ files, draft, branch }`. `files` maps each path, without a leading slash, to the SHA1 of its contents. The response includes a `required` array of the digests Netlify does not have.
+
+3. ### Upload the missing files
+
+   Each required file is sent to `PUT /deploys/:id/files/:path` as `application/octet-stream`, up to eight concurrent requests. Paths are URL-encoded per segment.
+
+4. ### Wait for the deploy
+
+   `GET /deploys/:id` is polled once a second until the state is `ready`. A state of `error` fails with Netlify's message, and the wait is capped at two minutes.
+
+5. ### Report the URL
+
+   A production deploy reports the site's `ssl_url`. A draft deploy reports the deployment's own URL, which is scoped to that deploy.
+
+</Steps>
+
+Rollback calls `POST /sites/:id/deploys/:deploy/restore` for the newest earlier production deploy, or the one you name. `list` reads `GET /sites` and `GET /sites/:id/deploys`.
+
+## Network retries
+
+A request that throws before a response is retried twice, for three attempts total, with a short linear backoff starting at 300 ms. That covers a dropped connection, a proxy that resets TLS, or flaky wifi.
+
+- **HTTP errors are not retried.** A `403` or `404` is reported as-is.
+- **Deletes are never retried.** Deleting a site, project, or repository passes `retry: false`, so a delete is never sent twice.
+- **Uploads are safe to repeat.** Assets, blobs, and Netlify files are keyed by content, so a retry overwrites nothing.
+
+When retries run out, the cause is unwrapped into a readable message:
+
+```console
+error: network error: read ECONNRESET (ECONNRESET). Check the connection and retry.
+```
+
+## The update check
+
+The CLI must never wait on the registry, so the check is split in two:
+
+- The foreground process reads `update.json` synchronously. If the cache is fresh, it prints at most one line and exits.
+- If the cache is stale, it spawns a detached `__update-check` child and returns immediately. The child fetches the registry with a 1.5-second timeout and rewrites the cache.
+- The child refuses to spawn another child, so the check cannot recurse.
+- Failures are cached too, so an offline machine is not retried on every command.
+
+The check is skipped when stderr is not a terminal, when `CI` is set, or when `BUSTERXD_NO_UPDATE_CHECK=1`.
+
+## Why a failed deploy is safe
+
+- **Pages:** traffic only changes on the final deployment call. If scanning or uploading fails, the previous deployment keeps serving.
+- **GitHub:** the branch only moves after the tree and commit exist. A failure before the ref update leaves the previous commit in place.
+- **No partial sites:** a manifest is sent as one unit, so a deployment never references a missing asset.

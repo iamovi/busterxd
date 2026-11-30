@@ -1,0 +1,141 @@
+---
+title: Configuration
+description: "busterxd configuration: the credentials file, environment variables, site naming rules, and .busterxdignore."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+There is no project config file. busterxd reads credentials from one place, accepts environment overrides, infers the site name, and applies ignore rules from the folder being published.
+
+## Credentials file
+
+Tokens are stored at:
+
+```text
+~/.busterxd/credentials.json
+```
+
+The directory is created with mode `0700` and the file with mode `0600`. Set `BUSTERXD_CONFIG_DIR` to move both the credentials and the update cache somewhere else.
+
+```json
+{
+  "version": 1,
+  "pages": {
+    "token": "your-cloudflare-token",
+    "accountId": "your-account-id"
+  },
+  "github": {
+    "token": "your-github-token",
+    "owner": "your-login"
+  },
+  "netlify": {
+    "token": "your-netlify-token"
+  }
+}
+```
+
+Older files that stored `token` and `accountId` at the top level are still read as Cloudflare credentials. The next save rewrites the file in the versioned shape.
+
+Environment variables take precedence per provider: an environment Cloudflare token replaces the saved Cloudflare token, while a saved GitHub or Netlify token is still used if no token for that provider is in the environment.
+
+## Environment variables
+
+| Variable | Provider | Purpose |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | pages | Token. Replaces `login` in CI. |
+| `CLOUDFLARE_ACCOUNT_ID` | pages | Account ID. Resolved from the token when omitted. |
+| `BUSTERXD_GITHUB_TOKEN` | github | Token, highest precedence. |
+| `GITHUB_TOKEN` | github | Token, used when `BUSTERXD_GITHUB_TOKEN` is unset. |
+| `GH_TOKEN` | github | Token, used when neither of the above is set. |
+| `GITHUB_OWNER` | github | User or organization to publish under. |
+| `BUSTERXD_NETLIFY_TOKEN` | netlify | Token, highest precedence. |
+| `NETLIFY_AUTH_TOKEN` | netlify | Token, used when `BUSTERXD_NETLIFY_TOKEN` is unset. |
+| `BUSTERXD_PROVIDER` | all | Default provider when `--provider` is omitted. |
+| `BUSTERXD_CONFIG_DIR` | all | Directory for credentials and the update cache. |
+| `BUSTERXD_API_URL` | pages | Cloudflare API base URL. For testing. |
+| `BUSTERXD_GITHUB_API_URL` | github | GitHub API base URL. For testing. |
+| `BUSTERXD_NETLIFY_API_URL` | netlify | Netlify API base URL. For testing. |
+| `BUSTERXD_NO_UPDATE_CHECK` | all | Set to `1` to silence the update notice. |
+
+CI needs no interactive login:
+
+```sh
+CLOUDFLARE_API_TOKEN=… busterxd deploy ./dist
+BUSTERXD_GITHUB_TOKEN=… busterxd deploy ./dist --provider github
+NETLIFY_AUTH_TOKEN=… busterxd deploy ./dist --provider netlify
+```
+
+## Site names
+
+When you do not pass a site name, busterxd uses the `name` field from `package.json` in the published folder, then falls back to the folder name. Both go through the same slug rules:
+
+- Lowercase everything.
+- Remove a leading npm scope such as `@scope/`.
+- Replace every run of non-alphanumeric characters with one hyphen.
+- Trim leading and trailing hyphens.
+- Limit to 58 characters, then trim trailing hyphens again.
+- Fall back to `site` if nothing is left.
+
+| Input | Site name |
+| --- | --- |
+| `@acme/My Site!` | `my-site` |
+| `portfolio_2026` | `portfolio-2026` |
+| `***` | `site` |
+
+Netlify site names are globally unique. If the name is already taken, creating the site fails; pick a different name rather than expecting a suffix.
+
+## Ignoring files
+
+Some paths are always skipped:
+
+| Pattern | Effect |
+| --- | --- |
+| `.git/` | Repository metadata. |
+| `node_modules/` | Dependencies. |
+| `.busterxdignore` | The ignore file itself. |
+| `.DS_Store` | macOS metadata. |
+| `*.log` | Log files at any depth. |
+
+Hidden files and directories are skipped too, at any depth. The single exception is `.well-known/`, which is published.
+
+Add a `.busterxdignore` file to the folder you publish, using gitignore-like patterns:
+
+```text
+# comments start with a hash
+*.map
+private/
+/assets/drafts/
+**/*.tmp
+```
+
+| Pattern | Matches |
+| --- | --- |
+| `*.map` | Any path segment ending in `.map`, at any depth. |
+| `private/` | Any directory named `private`, and everything under it. |
+| `/assets/drafts/` | Only the root-level `assets/drafts` directory. |
+| `**/*.tmp` | Any file ending in `.tmp`. |
+| `file?.html` | `?` matches one character. |
+
+<Aside type="caution" title="No negation patterns">
+  Rules starting with `!` are not supported. Every rule can only exclude files, never re-include them. If you need to publish one file from an excluded directory, move it outside that directory.
+</Aside>
+
+Files named `_headers` and `_redirects` are not special-cased and are uploaded as-is. Content types are assigned from the extension; unknown extensions are served as `application/octet-stream`.
+
+## Custom API base URLs
+
+`BUSTERXD_API_URL`, `BUSTERXD_GITHUB_API_URL`, and `BUSTERXD_NETLIFY_API_URL` exist for tests and compatible proxies. They replace the Cloudflare, GitHub, and Netlify API roots, including the `/client/v4` suffix for Cloudflare:
+
+```sh
+BUSTERXD_API_URL=http://127.0.0.1:8787/client/v4 busterxd deploy ./dist
+BUSTERXD_GITHUB_API_URL=http://127.0.0.1:8787 busterxd list --provider github
+BUSTERXD_NETLIFY_API_URL=http://127.0.0.1:8787 busterxd list --provider netlify
+```
+
+## Keeping credentials safe
+
+- The credentials file is outside any repository. Do not copy it into one.
+- Prefer environment variables in CI, and scope tokens to the minimum permission.
+- `busterxd whoami` masks tokens, so it is safe to paste into a bug report.
+- `busterxd logout` removes saved tokens before you uninstall or hand over a machine.
+- An environment token overrides the saved one silently; if a deploy uses the wrong account, check `whoami` for the word `environment`.

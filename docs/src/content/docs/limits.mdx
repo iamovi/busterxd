@@ -1,0 +1,70 @@
+---
+title: Limits
+description: Free plan limits for Cloudflare Pages, GitHub Pages, and Netlify, and what happens when a site reaches them.
+---
+
+All three providers have free plans that are generous enough for most static sites. These are the limits that matter when you publish with busterxd.
+
+## Cloudflare Pages
+
+| Limit | Free plan |
+| --- | --- |
+| Files per site | 20,000 |
+| File size | 25 MiB |
+| Deployments | 500 per month |
+| Bandwidth | Unlimited |
+| Requests | Unlimited |
+| TLS | Free on `*.pages.dev` |
+| Custom domains | 100 per site, free if you own the domain |
+
+The deployment limit counts each `deploy` call, including previews. A dry run does not create a deployment.
+
+## GitHub Pages
+
+| Limit | Free plan |
+| --- | --- |
+| Site size | 1 GB |
+| Bandwidth | 100 GB per month, soft limit |
+| Builds | 10 per hour |
+| Visibility | Public repositories only |
+| Commercial use | Not allowed on the free plan |
+
+Every GitHub deploy uploads the full folder and creates a commit, so the repository grows with history. Large binary assets are a poor fit for this provider.
+
+## Netlify
+
+| Limit | Free plan |
+| --- | --- |
+| Bandwidth | 100 GB per month |
+| Build minutes | 300 per month, unused by busterxd |
+| Sites | 100 per team |
+| Concurrent builds | 1, unused by busterxd |
+| TLS | Free on `*.netlify.app` |
+| Custom domains | Free if you own the domain |
+
+busterxd uploads a finished folder, so build minutes are not consumed. Netlify's free-plan limits can change; check the [pricing page](https://www.netlify.com/pricing/) for the current numbers.
+
+## What happens at a limit
+
+- **Cloudflare:** the API rejects the upload or the deployment and busterxd prints the provider message with the HTTP status, for example `error: ... [HTTP 413]`. The previous deployment keeps serving.
+- **GitHub:** the Git Data API rejects the blob or tree and the command fails before the branch moves. The previous commit remains live.
+- **Netlify:** the deploy API rejects the site, the manifest, or an upload. The previous production deploy keeps serving, and a failed draft deploy never reaches production.
+- **Rate limits:** a `429` is reported, not retried. Wait and run the command again.
+
+## Reducing a site's size
+
+- Publish build output, not sources. Do not point `deploy` at a folder that contains `node_modules`, caches, or design files.
+- Skip source maps with a `.busterxdignore` entry such as `*.map`.
+- Compress images and avoid shipping several resolutions you never reference.
+- Remember that Cloudflare and Netlify deduplicate uploads across deploys, so repeated deploys do not consume bandwidth; the limits are about the stored site.
+
+## Choosing a provider
+
+| | Cloudflare Pages | GitHub Pages | Netlify |
+| --- | --- | --- | --- |
+| URL shape | `<site>.pages.dev` | `<owner>.github.io/<site>/` | `<site>.netlify.app` |
+| Preview deploys | Yes | No | Yes, as drafts |
+| Upload dedupe | Yes, by content hash | No, every file each time | Yes, by SHA1 |
+| Rollback | One API call | Move the branch to an earlier commit | Restore a previous deploy |
+| Deleted files | Removed from the new deployment | Removed from the repository | Removed from the new deploy |
+| Best for | Large or frequently updated sites | Small sites already living on GitHub | Teams already using Netlify |

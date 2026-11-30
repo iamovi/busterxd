@@ -1,0 +1,108 @@
+---
+title: Troubleshooting
+description: Fix missing tokens, wrong scopes, empty folders, HTTP errors, Cloudflare 500s, GitHub 404s, and Netlify deploy problems.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Most failures are a missing token, a token with the wrong scope, or a folder that contains fewer files than expected. Start with the checks below, then match the exact error message.
+
+## First steps
+
+```sh
+busterxd --version
+busterxd whoami
+busterxd deploy ./dist --dry-run
+busterxd list
+busterxd list my-site
+```
+
+- `whoami` masks tokens and shows whether each one came from the environment or the file. If a deploy uses an unexpected account, this is the first place to look.
+- `--dry-run` reports how many files would upload without publishing, which separates a scan problem from an API problem.
+- `list` confirms the site exists and which provider it belongs to.
+
+## Common errors
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `No Cloudflare credentials…` | No saved token and no environment token. | Run `busterxd login --token <token>` or set `CLOUDFLARE_API_TOKEN`. |
+| `This token cannot see any Cloudflare account…` | The token lacks the Pages permission or belongs to a different scope. | Recreate it with **Account → Cloudflare Pages → Edit**. |
+| `This token can see several accounts…` | Several accounts and no way to ask in a non-interactive shell. | Pass `--account <id>` or set `CLOUDFLARE_ACCOUNT_ID`. |
+| `No GitHub credentials…` | No saved token and no environment token. | Run `busterxd login --provider github` or set `GITHUB_TOKEN`. |
+| `Could not read the GitHub account for this token` | The token is invalid, expired, or revoked. | Create a new token and log in again. |
+| `403 Resource not accessible by integration` | A fine-grained token cannot create repositories or enable Pages. | Add **Administration: Read and write** and **Contents: Read and write**, or use a classic token with `repo`. |
+| `No Netlify credentials…` | No saved token and no environment token. | Run `busterxd login --provider netlify` or set `NETLIFY_AUTH_TOKEN`. |
+| `A Netlify personal access token is required.` | Login was prompted for a token and received an empty value. | Pass `--token <token>` or set `NETLIFY_AUTH_TOKEN`. |
+| `A site with this name already exists` | Netlify site names are globally unique. | Choose a different site name; Netlify does not assign a suffix. |
+| `No Netlify site named <site>` | `list`, `rollback`, or `open` used a name the token cannot see. | Run `busterxd list --provider netlify` and check the name and token. |
+| `No deployment matching <id>.` | The rollback target does not exist on that site. | Run `busterxd list <site> --provider netlify` and use a real deploy ID. |
+| `Unknown provider: x. Choose one of: pages, github, netlify.` | Typo in `--provider` or `BUSTERXD_PROVIDER`. | Use `pages`, `github`, or `netlify`. |
+| `Not a directory: /path` | The `dir` argument does not exist or is a file. | Pass the folder that contains `index.html`. |
+| `No files to publish in /path` | The folder is empty, everything is ignored, or everything is hidden. | Check `.busterxdignore`, dotfiles, and whether the build wrote to a different directory. |
+| `Project not found: <site>` | Rollback or open used a name that does not exist for this provider. | Run `busterxd list` and check `--provider`. |
+| `No earlier deployment to roll back to.` | There is only one deployment, or one commit. | Deploy again before rolling back. |
+| `Refusing to delete <site> without --yes.` | `teardown` requires explicit confirmation. | Add `--yes` if you really mean to delete the site. |
+| `The github provider publishes to main only…` | `--preview` or a non-`main` branch was used with GitHub. | Use the Cloudflare or Netlify provider for previews. |
+| `network error: …` | Three attempts failed before a request reached the server. | Check the connection, VPN, or proxy, then retry. |
+
+## HTTP status codes
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| `401` | The token is missing, invalid, or expired. | Create a new token and log in again. |
+| `403` | The token is valid but not allowed to do this. | Check the permission list for the provider. |
+| `404` | The project, repository, site, deployment, or account does not exist. | Check the site name, owner, deployment ID, and provider. |
+| `409` | A name conflict or a concurrent change. | Retry, or pick a different site name. |
+| `413` | A file is larger than the plan allows. | Reduce the file, or split the site. |
+| `429` | Rate limited. HTTP errors are not retried. | Wait, then run the command again. |
+
+## Cloudflare returns 500 with an empty body
+
+A Pages deployment that reports success but serves HTTP 500 with no body usually means an asset referenced by the manifest was never stored. Cloudflare deduplicates on a BLAKE3-derived key, and busterxd derives it exactly as Wrangler does.
+
+1. Confirm you are on the latest release: `busterxd --version`, then `npm i -g busterxd` if not.
+2. Redeploy and retry the URL. A transient upload failure can produce the same symptom.
+3. If the folder contains `_worker.js`, Pages runs it as a Function. A 500 can come from that code rather than from an asset.
+4. If it persists, open an issue with the version, site name, and deployment ID from `busterxd list my-site`.
+
+## GitHub Pages shows 404 after a deploy
+
+- **Wait a minute.** The first build after enabling Pages is asynchronous.
+- **Check visibility.** Pages on the free plan requires a public repository.
+- **Check the source.** In the repository's **Settings → Pages**, the source should be `main` and `/`.
+- **Check the URL.** It must include the repository name: `https://<owner>.github.io/<site>/`.
+- **Check the root file.** There must be an `index.html` at the top of the published folder. If your build wrote to `dist/`, deploy `dist` itself, not its parent.
+
+## Netlify deploy problems
+
+- **The site name is taken.** Netlify returns `422` when another account owns the name. Pick a different name; unlike Cloudflare, Netlify does not assign a suffix.
+- **The deploy stays in `uploading`.** busterxd uploads every SHA1 listed in the deploy's `required` array. If one upload fails, the command exits before the deploy becomes ready. Retry, then check the Netlify deploy log if it persists.
+- **The site still shows old content after `--preview`.** A draft deploy gets its own URL and never replaces production. Deploy without `--preview` and with `-b main` to update the live site.
+- **Rollback finds nothing.** There must be an earlier production deploy that is not the current one. Deploy again before rolling back.
+- **Netlify returns `401` or `invalid token`.** The personal access token was revoked or copied incorrectly. Create a new one and run `login` again.
+
+## Network and proxy errors
+
+A request that throws before reaching the server is retried twice with a short backoff. If all attempts fail, busterxd prints the underlying cause:
+
+```console
+error: network error: read ECONNRESET (ECONNRESET). Check the connection and retry.
+```
+
+- Corporate proxies that intercept TLS are the usual cause of repeated resets.
+- HTTP error responses are not retried. A `403` will not become a `200` on a second attempt.
+- Deletes are never retried. If `teardown` fails after deleting something, check the dashboard before running it again.
+
+## Reporting a bug
+
+Open an issue at [github.com/iamovi/busterxd/issues](https://github.com/iamovi/busterxd/issues) and include:
+
+- The output of `busterxd --version`.
+- The exact command, with the folder and site name.
+- The full error message, including any HTTP status.
+- The output of `busterxd whoami`, which masks tokens.
+- Whether `--dry-run` behaves differently.
+
+<Aside type="caution" title="Do not paste tokens">
+  `whoami` masks them for a reason. Never include a raw API token, a credentials file, or a full environment dump in an issue.
+</Aside>
